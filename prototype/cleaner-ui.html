@@ -1,0 +1,638 @@
+<!DOCTYPE html>
+<!--
+  PROTOTYPE — 一次性原型,勿合入主干(定稿后整件移到 prototype/<name> 分支存档)。
+  清理页 UI 原型,回答三个观感问题:①入口信息架构 ②旭日图 vs 方块拼图 ③清空废纸篓按钮位置。
+  计划行:"Three variants of the 清理 page, switchable via ?variant=A|B|C(+ ?map=sunburst|treemap 次轴),
+  hosted in an HTML mockup of the Pulse 主窗口壳(真 pill tab / DESIGN.md 令牌 / 真实数据密度)。"
+  视觉令牌照搬 DESIGN.md(浅/深双外观自动跟随系统,悬浮条可强制);数字为编造但口径真实(实际占用)。
+  浏览器直接打开即可,无外部依赖。
+-->
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pulse 清理页 · UI 原型(抛弃式)</title>
+<style>
+/* ===== DESIGN.md 令牌(浅 / 深) ===== */
+:root{
+  --surface-window:#ffffff; --surface-card:#f5f5f7; --surface-card-high:#e8e8ed;
+  --ink-tertiary:#a1a1a6;
+  --accent-cpu:#2a78d6; --accent-memory:#4a3aa7; --accent-disk:#eda100; --accent-network:#1baf7a;
+  --accent-battery:#008300; --accent-gpu:#e87ba4; --accent-sensors:#d96a4e; --accent-sound:#c2379b;
+  --accent-bluetooth:#0891b2; --accent-containers:#eb6834;
+  --state-positive:#008300; --state-negative:#e0352b; --state-warning:#c98500;
+  --state-inactive:rgba(120,120,128,.4);
+  --category-app:#a2845e; --category-system:#8e8e93; --category-orphan:#ff9500;
+  --ink:rgba(0,0,0,.88); --ink-secondary:rgba(0,0,0,.55); --sep:rgba(0,0,0,.09);
+  --glass:rgba(255,255,255,.72);
+}
+html.dark{
+  --surface-window:#1a1a1d; --surface-card:#1f1f22; --surface-card-high:#27272b;
+  --ink-tertiary:#6e6e73;
+  --accent-cpu:#3987e5; --accent-memory:#9085e9; --accent-disk:#c98500; --accent-network:#199e70;
+  --accent-battery:#2fa83a; --accent-gpu:#d55181; --accent-sensors:#e07b5f; --accent-sound:#d955b3;
+  --accent-bluetooth:#22a8cc; --accent-containers:#d95926;
+  --state-positive:#2fa83a; --state-negative:#ff453a; --state-warning:#eda100; --state-inactive:rgba(120,120,128,.4);
+  --category-app:#ac8e68; --category-system:#98989d; --category-orphan:#ff9f0a;
+  --ink:rgba(255,255,255,.92); --ink-secondary:rgba(255,255,255,.55); --sep:rgba(255,255,255,.1);
+  --glass:rgba(30,30,32,.72);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{
+  font-family:-apple-system,"SF Pro Text","PingFang SC",sans-serif;
+  background:linear-gradient(160deg,#3a3a44,#22222a 60%);min-height:100vh;padding:28px 0 96px;
+  display:flex;flex-direction:column;align-items:center;
+  color:var(--ink);font-size:12px;
+}
+.num{font-variant-numeric:tabular-nums}
+.fig{font-family:ui-rounded,"SF Pro Rounded",-apple-system,sans-serif;font-variant-numeric:tabular-nums}
+
+/* ===== 窗口壳 ===== */
+.window{width:920px;border-radius:12px;overflow:hidden;background:var(--surface-window);
+  box-shadow:0 24px 70px rgba(0,0,0,.45);outline:1px solid rgba(0,0,0,.25)}
+.titlebar{height:38px;background:var(--glass);backdrop-filter:blur(30px);display:flex;align-items:center;padding:0 12px;gap:8px}
+.tl{width:12px;height:12px;border-radius:50%}.tl.r{background:#ff5f57}.tl.y{background:#febc2e}.tl.g{background:#28c840}
+.titlebar .title{flex:1;text-align:center;color:var(--ink-secondary);font-size:12.5px;font-weight:600}
+.toolbar{height:48px;background:var(--glass);backdrop-filter:blur(30px);display:flex;align-items:center;padding:0 8px;gap:4px}
+.pillbar{flex:1;display:flex;align-items:center;gap:4px}
+.pill{display:flex;align-items:center;gap:5px;height:28px;padding:0 5px;border-radius:9999px;cursor:pointer;
+  color:var(--ink-secondary);border:none;background:transparent;font-size:12.5px;font-weight:500;transition:all .18s}
+.pill svg{width:15px;height:15px;flex:none}
+.pill .lbl{max-width:0;opacity:0;overflow:hidden;white-space:nowrap;transition:all .18s}
+.pill.sel{background:color-mix(in srgb,var(--pc) 15%,transparent);color:var(--pc);padding:0 11px}
+.pill.sel .lbl{max-width:80px;opacity:1}
+.pill:hover:not(.sel){color:var(--ink)}
+.search{width:132px;height:26px;border-radius:9999px;background:var(--surface-card);border:none;outline:none;
+  padding:0 10px;font-size:12px;color:var(--ink-secondary)}
+.gear{width:28px;height:28px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:var(--ink-secondary);cursor:pointer}
+.gear:hover{background:var(--surface-card-high)}
+.content{height:600px;overflow:hidden;position:relative;background:var(--surface-window);display:flex;flex-direction:column}
+.page{display:none;flex-direction:column;gap:12px;padding:20px 24px 24px;overflow-y:auto;min-height:0}
+.page.on{display:flex;flex:1}
+.page::-webkit-scrollbar{width:8px}.page::-webkit-scrollbar-thumb{background:var(--sep);border-radius:4px}
+.ph{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex:none}
+.ph h1{font-size:26px;font-weight:700;letter-spacing:-.3px}
+.ph .sub{color:var(--ink-secondary);font-size:11px;margin-top:2px}
+.ph .right{display:flex;align-items:center;gap:8px}
+.meta{color:var(--ink-secondary);font-size:11px}
+.btn{height:28px;padding:0 12px;border-radius:8px;border:none;cursor:pointer;font-size:12px;font-weight:600;
+  background:var(--surface-card-high);color:var(--ink);display:inline-flex;align-items:center;gap:6px}
+.btn:hover{filter:brightness(.97)}
+.btn.accent{background:var(--accent-disk);color:#fff}
+.btn.destruct{background:var(--state-negative);color:#fff}
+.btn.ghost{background:transparent;color:var(--ink-secondary)}
+
+/* ===== 卡片 ===== */
+.card{background:var(--surface-card);border-radius:18px;padding:16px;flex:none}
+.card.tight{padding:12px}
+.card-h{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.card-h .dot{width:10px;height:10px;border-radius:3px;background:var(--ac,var(--accent-disk))}
+.card-h .t{font-size:12.5px;font-weight:600;color:var(--ac,var(--accent-disk))}
+.card-h .note{font-size:10.5px;color:var(--ink-tertiary);margin-left:auto}
+.sect{font-size:11px;font-weight:600;color:var(--ink-secondary);margin:12px 0 4px;display:flex;align-items:center;gap:6px;flex:none}
+.sect:first-child{margin-top:0}
+.sect .sum{margin-left:auto;font-weight:500;color:var(--ink-tertiary);font-size:10.5px}
+
+/* ===== 清单行 ===== */
+.row{display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:10px;cursor:default;flex:none}
+.row:hover{background:var(--surface-card-high)}
+.row.off{opacity:.6}
+.row .cb{width:16px;height:16px;border-radius:4.5px;border:1.5px solid var(--ink-tertiary);flex:none;cursor:pointer;position:relative}
+.row.sel .cb{background:var(--accent-disk);border-color:var(--accent-disk)}
+.row.sel .cb::after{content:"✓";position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff;font-size:10px;font-weight:700}
+.row .cb.dis{opacity:.35;cursor:not-allowed}
+.ico{width:22px;height:22px;border-radius:6px;flex:none;display:flex;align-items:center;justify-content:center;
+  font-size:9.5px;font-weight:700;color:#fff;letter-spacing:-.3px}
+.nm{flex:1;min-width:0}
+.nm .n{font-size:13px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nm .p{font-size:10.5px;color:var(--ink-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.badge{font-size:10px;font-weight:600;padding:2.5px 8px;border-radius:9999px;flex:none}
+.badge.safe{background:color-mix(in srgb,var(--state-positive) 14%,transparent);color:var(--state-positive)}
+.badge.check{background:color-mix(in srgb,var(--state-warning) 16%,transparent);color:var(--state-warning)}
+.badge.inuse{background:color-mix(in srgb,var(--state-inactive) 30%,transparent);color:var(--ink-secondary)}
+.meter{width:90px;height:4px;border-radius:2px;background:var(--surface-card-high);flex:none;overflow:hidden}
+.meter i{display:block;height:100%;border-radius:2px;background:var(--ac,var(--accent-disk))}
+.sz{width:76px;text-align:right;font-size:13px;font-weight:600;flex:none}
+.row.off .sz{color:var(--ink-tertiary)}
+
+/* ===== 选择动作条 / 提示 ===== */
+.actionbar{position:sticky;bottom:0;margin-top:8px;background:var(--surface-card-high);border-radius:12px;
+  padding:8px 14px;display:flex;align-items:center;gap:12px;font-size:12.5px}
+.toast{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);background:var(--glass);backdrop-filter:blur(20px);
+  border-radius:9999px;padding:8px 18px;font-size:12.5px;box-shadow:0 6px 24px rgba(0,0,0,.25);z-index:60;
+  display:flex;gap:8px;align-items:center;animation:pop .2s;white-space:nowrap}
+@keyframes pop{from{opacity:0;transform:translateX(-50%) translateY(8px)}}
+
+/* ===== 地图 ===== */
+.mapwrap{position:relative}
+.crumb{display:flex;align-items:center;gap:4px;font-size:11px;color:var(--ink-secondary);flex-wrap:wrap;margin-bottom:8px;flex:none}
+.crumb b{color:var(--ink);font-weight:600}
+.crumb .c{color:var(--ink-tertiary);cursor:pointer}
+.crumb .c:hover{text-decoration:underline}
+.legend{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px;flex:none}
+.legend span{display:flex;align-items:center;gap:4px;font-size:10.5px;color:var(--ink-secondary)}
+.legend i{width:8px;height:8px;border-radius:2.5px}
+.tip{position:fixed;background:var(--glass);backdrop-filter:blur(20px);border-radius:10px;padding:8px 12px;
+  font-size:11.5px;pointer-events:none;z-index:80;box-shadow:0 4px 18px rgba(0,0,0,.3);max-width:280px;display:none}
+.tip b{font-size:12px}.tip .p{color:var(--ink-secondary);font-size:10.5px;margin-top:2px}
+.arc{cursor:pointer;transition:opacity .15s}.arc:hover{opacity:.75}
+.trect{cursor:pointer}.trect:hover{outline:2px solid var(--ink);outline-offset:-2px;border-radius:7px}
+.mapnote{position:absolute;right:0;top:0;font-size:10.5px;color:var(--ink-tertiary)}
+
+/* ===== 弹层 ===== */
+.overlay{position:absolute;inset:0;background:rgba(0,0,0,.32);z-index:50;display:flex;align-items:center;justify-content:center}
+.sheet{width:460px;background:var(--surface-window);border-radius:18px;padding:20px;box-shadow:0 20px 60px rgba(0,0,0,.4)}
+.sheet h3{font-size:14px;font-weight:700;margin-bottom:4px}
+.sheet .sub{font-size:11px;color:var(--ink-secondary);margin-bottom:12px;line-height:1.5}
+.sheet .list{background:var(--surface-card);border-radius:12px;padding:6px;max-height:220px;overflow-y:auto;margin-bottom:12px}
+.sheet .foot{display:flex;align-items:center;gap:8px}
+.sheet .foot .note{flex:1;font-size:10.5px;color:var(--ink-secondary)}
+.sheet .total{font-size:12.5px;font-weight:600;margin-bottom:10px}
+#ctxm .row{cursor:pointer}
+
+/* ===== 子页分段条(变体 B) ===== */
+.subbar{display:flex;align-items:center;gap:4px;padding:4px;border-radius:9999px;background:var(--surface-card-high);flex:none;align-self:flex-start}
+.subbar .sp{height:26px;padding:0 14px;border-radius:9999px;border:none;background:transparent;cursor:pointer;
+  font-size:12px;font-weight:600;color:var(--ink-secondary)}
+.subbar .sp.sel{background:var(--surface-window);color:var(--accent-disk);box-shadow:0 1px 4px rgba(0,0,0,.12)}
+
+/* ===== 占位页 ===== */
+.placeholder{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:var(--ink-tertiary)}
+.placeholder .b{font-size:13px;font-weight:600}
+.placeholder .s{font-size:11px}
+
+/* ===== 悬浮切换条(刻意不像 app 设计) ===== */
+.switcher{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:99;
+  background:#111;border:1px solid rgba(255,255,255,.15);border-radius:9999px;color:#eee;
+  display:flex;align-items:center;gap:10px;padding:8px 14px;font-size:12.5px;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+.switcher button{border:none;background:#2a2a30;color:#eee;border-radius:9999px;cursor:pointer;
+  height:24px;min-width:24px;padding:0 8px;font-size:13px;display:flex;align-items:center}
+.switcher button:hover{background:#3a3a44}
+.switcher .vname{min-width:168px;text-align:center;font-weight:600}
+.switcher .sep{width:1px;height:16px;background:rgba(255,255,255,.18)}
+.switcher .mapsel{display:flex;gap:2px;background:#2a2a30;border-radius:9999px;padding:2px}
+.switcher .mapsel button{height:20px;font-size:11.5px}
+.switcher .mapsel button.sel{background:#5a5a66}
+.kbd{opacity:.5;font-size:10.5px}
+</style>
+</head>
+<body>
+<div class="window" id="win"></div>
+<div class="tip" id="tip"></div>
+<div class="switcher" id="switcher"></div>
+
+<script>
+/* ================= 状态 ================= */
+const S = {
+  variant: new URLSearchParams(location.search).get('variant') || 'A',
+  map: new URLSearchParams(location.search).get('map') || 'sunburst',
+  appearance: 'auto',
+  tab: (new URLSearchParams(location.search).get('variant')||'A')==='C'?'disk':'cleaner',
+  sub: 'junk',               // 变体 B 子页
+  sel: new Set(),
+  mapRoot: null,
+  scan: false, scanPct: 0,
+  sheet: false, trashDlg: false,
+  toast: null,
+};
+
+/* ================= 数据(编造,口径=实际占用) ================= */
+const JUNK = [
+  ...[
+    ['全局工具缓存','Xcode DerivedData','~/Library/Developer/Xcode/DerivedData',28.4,'safe','#2a78d6','Xc'],
+    ['全局工具缓存','Xcode DeviceSupport','~/Library/Developer/Xcode/iOS DeviceSupport',8.2,'check','#2a78d6','Xc'],
+    ['全局工具缓存','Homebrew 下载缓存','~/Library/Caches/Homebrew',3.1,'safe','#a2845e','br'],
+    ['全局工具缓存','npm 缓存','~/.npm',1.8,'safe','#1baf7a','np'],
+    ['全局工具缓存','pnpm store','~/Library/pnpm/store',4.6,'safe','#1baf7a','pn'],
+    ['全局工具缓存','CocoaPods 缓存','~/Library/Caches/CocoaPods',0.9,'safe','#e87ba4','pod'],
+    ['全局工具缓存','Gradle 缓存','~/.gradle/caches',2.3,'safe','#4a3aa7','gr'],
+    ['全局工具缓存','JetBrains 系列缓存','~/Library/Caches/JetBrains',5.4,'check','#e0352b','JB'],
+    ['全局工具缓存','VS Code / Cursor 扩展缓存','~/Library/Application Support/Code/CachedData',1.2,'safe','#1baf7a','vs'],
+    ['全局工具缓存','Docker Desktop 数据(删后镜像与容器全失)','~/Library/Containers/com.docker.docker',21.6,'check','#eb6834','dk'],
+  ].map((r,i)=>({id:'g'+i,grp:r[0],name:r[1],path:r[2],gb:r[3],tier:r[4],bg:r[5],tag:r[6]})),
+  ...[
+    ['SwarmAgents · node_modules','~/Documents/Learn/macos/SwarmAgents',0.9,'safe',12],
+    ['DynamicIsland · target','~/Documents/Learn/macos/DynamicIsland',2.1,'safe',36],
+    ['NemoNotch · Pods','~/Documents/Learn/macos/NemoNotch',1.1,'safe',19],
+    ['voiceos · node_modules','~/Documents/AI/voiceos',1.4,'safe',48],
+    ['pulse · node_modules + .build','~/Documents/Learn/macos/pulse',1.9,'inuse',0],
+  ].map((r,i)=>({id:'p'+i,grp:'项目产物',name:r[0],path:r[1],gb:r[2],tier:r[3],bg:'#2a78d6',tag:'pj',age:r[4]})),
+  ...[
+    ['Ollama · 3 个模型(qwen3-coder:30b 等,内容寻址去重后)','~/.ollama/models',41.2],
+    ['LM Studio · 2 个模型','~/.lmstudio/models',12.4],
+    ['HuggingFace 缓存','~/.cache/huggingface/hub',8.9],
+  ].map((r,i)=>({id:'a'+i,grp:'AI 模型',name:r[0],path:r[1],gb:r[2],tier:'check',bg:'#4a3aa7',tag:'ai'})),
+  ...[
+    ['SwarmAgents-wt-pretext-spike(git 已不登记)','~/Documents/Learn/macos/SwarmAgents-wt-pretext-spike',2.1],
+    ['SwarmAgents-wt-scroll-semantics(git 已不登记)','~/Documents/Learn/macos/SwarmAgents-wt-scroll-semantics',1.7],
+  ].map((r,i)=>({id:'w'+i,grp:'孤儿 worktree',name:r[0],path:r[1],gb:r[2],tier:'safe',bg:'#ff9500',tag:'wt'})),
+];
+const byId = id => JUNK.find(j=>j.id===id);
+const gb = n => (n>=10?n.toFixed(1):n.toFixed(1)).replace(/\.0$/,'')+' GB';
+const SUM = {
+  all: JUNK.reduce((s,j)=>s+j.gb,0),
+  safe: JUNK.filter(j=>j.tier==='safe').reduce((s,j)=>s+j.gb,0),
+  check: JUNK.filter(j=>j.tier==='check').reduce((s,j)=>s+j.gb,0),
+};
+
+/* 地图树:kind → 令牌色;sealed=系统密封区不可下钻 */
+const TREE = {name:'Macintosh HD',size:994.6,kind:'root',children:[
+  {name:'系统密封区',size:15.2,kind:'system',sealed:true},
+  {name:'应用程序',size:36.4,kind:'app',children:[
+    {name:'Xcode',size:12.6,kind:'app'},{name:'Adobe 全家桶',size:9.8,kind:'app'},{name:'其余 214 个 App',size:14.0,kind:'app'}]},
+  {name:'开发者',size:168.3,kind:'dev',children:[
+    {name:'DerivedData',size:28.4,kind:'dev'},{name:'AI 模型',size:62.5,kind:'memory'},
+    {name:'项目产物',size:51.2,kind:'dev'},{name:'工具链缓存',size:26.2,kind:'dev'}]},
+  {name:'媒体',size:96.2,kind:'gpu',children:[
+    {name:'照片图库',size:52.4,kind:'gpu'},{name:'视频与音频',size:43.8,kind:'sound'}]},
+  {name:'文稿',size:210.5,kind:'memory',children:[
+    {name:'Learn',size:122.5,kind:'dev'},{name:'工作文档',size:88.0,kind:'memory'}]},
+  {name:'资源库',size:88.1,kind:'sensors'},
+  {name:'废纸篓',size:23.4,kind:'trash'},
+  {name:'系统数据与其他',size:288.7,kind:'other'},
+  {name:'可用空间',size:67.8,kind:'free'},
+]};
+const KIND = {
+  system:'var(--category-system)', app:'var(--category-app)', dev:'var(--accent-cpu)',
+  memory:'var(--accent-memory)', gpu:'var(--accent-gpu)', sound:'var(--accent-sound)',
+  sensors:'var(--accent-sensors)', trash:'var(--accent-disk)', other:'var(--ink-tertiary)',
+  free:'var(--surface-card-high)', root:'var(--surface-card-high)',
+};
+function prep(n,parent){n.parent=parent;(n.children||[]).forEach(c=>prep(c,n));return n}
+prep(TREE,null);
+function pathOf(node){const p=[];let n=node;while(n){p.unshift(n);n=n.parent}return p}
+function findNode(name){const f=n=>n.name===name?n:(n.children||[]).map(f).find(Boolean);return f(TREE)}
+
+/* ================= 工具 ================= */
+const esc = s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const ICONS = {
+  overview:'<rect x="2" y="2" width="4.6" height="4.6" rx="1"/><rect x="9.4" y="2" width="4.6" height="4.6" rx="1"/><rect x="2" y="9.4" width="4.6" height="4.6" rx="1"/><rect x="9.4" y="9.4" width="4.6" height="4.6" rx="1"/>',
+  cpu:'<rect x="4.5" y="4.5" width="7" height="7" rx="1.5"/><path d="M8 1.5v3M8 11.5v3M1.5 8h3M11.5 8h3" stroke-linecap="round"/>',
+  memory:'<rect x="1.5" y="4" width="13" height="8" rx="1.5"/><path d="M4 12v2M7 12v2M10 12v2M13 12v2" stroke-linecap="round"/>',
+  gpu:'<path d="M8 1.6 13.4 4.4v6.8L8 14 2.6 11.2V4.4Z"/>',
+  sensors:'<path d="M8 2.5v5" stroke-linecap="round"/><circle cx="8" cy="10.6" r="2.6"/>',
+  peripherals:'<path d="M3.5 9.5v-1a4.5 4.5 0 0 1 9 0v1"/><rect x="2.2" y="9" width="2.6" height="4.4" rx="1.3"/><rect x="11.2" y="9" width="2.6" height="4.4" rx="1.3"/>',
+  disk:'<rect x="1.8" y="2.6" width="12.4" height="10.8" rx="2.2"/><circle cx="8" cy="8" r="2.6"/>',
+  network:'<circle cx="8" cy="3.4" r="1.8"/><circle cx="3" cy="12.2" r="1.8"/><circle cx="13" cy="12.2" r="1.8"/><path d="M7.2 4.8 4 10.6M8.8 4.8 12 10.6M4.8 12.2h6.4"/>',
+  containers:'<path d="M8 1.6 13.8 4.5v6.6L8 14 2.2 11.1V4.5Z"/><path d="M2.2 4.5 8 7.6l5.8-3.1M8 7.6V14"/>',
+  battery:'<rect x="1.5" y="4.5" width="12" height="7" rx="2"/><path d="M14.8 7.2v1.6" stroke-linecap="round"/><rect x="3" y="6" width="8" height="4" rx="1"/>',
+  history:'<circle cx="8" cy="8" r="6.2"/><path d="M8 4.6V8l2.4 1.6" stroke-linecap="round"/>',
+  cleaner:'<path d="M11 1.8 6.4 6.4M6.4 6.4l-2.6.5L2 9.7l1.3 1.3 2.9-1.7.5-2.7"/><path d="M5.6 9.4 3.2 11.8a1.7 1.7 0 0 0 2.4 2.4L8 11.8"/>',
+};
+const svg = k=>`<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4">${ICONS[k]}</svg>`;
+const TABS = [
+  ['overview','总览','var(--accent-cpu)'],['cpu','CPU','var(--accent-cpu)'],['memory','内存','var(--accent-memory)'],
+  ['gpu','GPU','var(--accent-gpu)'],['sensors','传感器','var(--accent-sensors)'],['peripherals','外设','var(--accent-bluetooth)'],
+  ['disk','磁盘','var(--accent-disk)'],['network','网络','var(--accent-network)'],['containers','容器','var(--accent-containers)'],
+  ['battery','电池','var(--accent-battery)'],['history','历史','var(--accent-cpu)'],['cleaner','清理','var(--accent-disk)'],
+];
+const TIER = {safe:['safe','可安全清理'],check:['check','先检查'],inuse:['inuse','在用保护']};
+
+function setParam(k,v){try{const u=new URL(location.href);u.searchParams.set(k,v);history.replaceState(null,'',u)}catch(e){}}
+function toast(msg){S.toast=msg;render();clearTimeout(S._toastT);S._toastT=setTimeout(()=>{S.toast=null;render()},2600)}
+function tipShow(html,x,y){const t=document.getElementById('tip');t.innerHTML=html;t.style.display='block';
+  t.style.left=Math.min(x+14,innerWidth-300)+'px';t.style.top=(y+14)+'px'}
+function tipHide(){document.getElementById('tip').style.display='none'}
+
+/* ================= 旭日图(两环:子辈 + 孙辈;叶子延伸到外环) ================= */
+function arcPath(cx,cy,r0,r1,a0,a1){
+  const p=(r,a)=>[cx+r*Math.cos(a),cy+r*Math.sin(a)];
+  const large=(a1-a0)>Math.PI?1:0;
+  const [x0,y0]=p(r1,a0),[x1,y1]=p(r1,a1),[x2,y2]=p(r0,a1),[x3,y3]=p(r0,a0);
+  return `M${x0} ${y0}A${r1} ${r1} 0 ${large} 1 ${x1} ${y1}L${x2} ${y2}A${r0} ${r0} 0 ${large} 0 ${x3} ${y3}Z`;
+}
+function renderSunburst(w,h){
+  const root=S.mapRoot||TREE, cx=w/2, cy=h/2, R=Math.min(w,h)/2-6;
+  const kids=(root.children||[]).filter(c=>c.kind!=='free');
+  const tot=kids.reduce((s,c)=>s+c.size,0)||1;
+  const arcs1=[],arcs2=[];
+  let a=-Math.PI/2;
+  for(const n of kids){
+    const span=n.size/tot*2*Math.PI, a0=a, a1=a+span; a=a1;
+    arcs1.push({n,a0,a1});
+    const cs=n.children||[];
+    if(cs.length){let b=a0;
+      for(const c of cs){const s2=c.size/n.size*span;arcs2.push({n:c,a0:b,a1:b+s2});b+=s2}
+    }else arcs2.push({n,a0,a1});          // 叶子占满外环同色
+  }
+  let out='',labels='';
+  const draw=(arc,r0,r1)=>{
+    const{n,a0,a1}=arc;
+    out+=`<path class="arc" d="${arcPath(cx,cy,r0,r1,a0,a1)}" fill="${KIND[n.kind]}" fill-opacity="${n.sealed?'0.5':'0.92'}" data-node="${esc(n.name)}"/>`;
+    if(a1-a0>0.23&&r1-r0>13){
+      const mid=(a0+a1)/2, lr=(r0+r1)/2;
+      const flip=mid>Math.PI/2&&mid<Math.PI*1.5;
+      const tx=cx+lr*Math.cos(mid), ty=cy+lr*Math.sin(mid);
+      const deg=mid*180/Math.PI+(flip?90:-90);
+      if((r1-r0)*Math.min(a1-a0,1.2)*lr>1500)
+        labels+=`<text x="${tx}" y="${ty}" transform="rotate(${deg} ${tx} ${ty})" text-anchor="middle" dominant-baseline="middle"
+          font-size="${r1-r0>22?10:9}" font-weight="600" fill="#fff" pointer-events="none">${esc(n.name)} · ${gb(n.size)}</text>`;
+    }
+  };
+  arcs1.forEach(x=>draw(x,R*0.36,R*0.68));
+  arcs2.forEach(x=>draw(x,R*0.68,R*0.99));
+  const isTop=root===TREE;
+  return `<svg width="${w}" height="${h}" style="display:block;margin:0 auto">${out}${labels}
+    <circle cx="${cx}" cy="${cy}" r="${R*0.34}" fill="var(--surface-card-high)" stroke="var(--sep)"/>
+    <text x="${cx}" y="${cy-14}" text-anchor="middle" font-size="11.5" font-weight="600" fill="var(--ink)">${esc(root.name)}</text>
+    <text x="${cx}" y="${cy+5}" text-anchor="middle" font-size="15" font-weight="700" fill="var(--ink)" class="fig">${gb(root.size)}</text>
+    ${root.parent
+      ?`<text x="${cx}" y="${cy+26}" text-anchor="middle" font-size="10.5" fill="var(--accent-disk)" style="cursor:pointer" data-node="__up">↩ 返回上级</text>`
+      :`<text x="${cx}" y="${cy+26}" text-anchor="middle" font-size="10.5" fill="var(--ink-tertiary)">可用 67.8 GB · 点击下钻</text>`}
+  </svg>`;
+}
+
+/* ================= 方块拼图(squarify) ================= */
+function squarify(nodes,x,y,w,h){
+  const total=nodes.reduce((s,n)=>s+n.size,0)||1;
+  const items=nodes.map(n=>({n,a:n.size/total*w*h})).sort((p,q)=>q.a-p.a);
+  const rects=[];let cx=x,cy=y,cw=w,ch=h;
+  const rowArea=arr=>arr.reduce((s,it)=>s+it.a,0);
+  const worstOf=arr=>{const l=rowArea(arr)/(Math.min(cw,ch)||1);const l2=l*l;
+    return Math.max(...arr.map(it=>it.a>0?Math.max(l2/it.a,it.a/l2):0))};
+  while(items.length){
+    const strip=[items.shift()];
+    while(items.length&&worstOf(strip.concat(items[0]))<=worstOf(strip))strip.push(items.shift());
+    const horiz=cw>=ch, side=horiz?ch:cw;
+    const l=rowArea(strip)/side;
+    let off=0;
+    for(const it of strip){
+      const t=it.a/l;
+      rects.push(horiz?{n:it.n,x:cx,y:cy+off,w:l,h:t}:{n:it.n,x:cx+off,y:cy,w:t,h:l});
+      off+=t;
+    }
+    if(horiz){cx+=l;cw-=l}else{cy+=l;ch-=l}
+    if(cw<1||ch<1){for(const it of items)rects.push(horiz?{n:it.n,x:cx,y:cy,w:cw,h:ch}:{n:it.n,x:cx,y:cy,w:cw,h:ch});break}
+  }
+  return rects;
+}
+function renderTreemap(w,h){
+  const root=S.mapRoot||TREE;
+  const kids=(root.children||[]).filter(c=>c.kind!=='free');
+  let out='';
+  for(const r of squarify(kids,0,0,w,h)){
+    const{n,x,y,w:rw,h:rh}=r;if(rw<3||rh<3)continue;
+    out+=`<g class="trect" data-node="${esc(n.name)}">
+      <rect x="${x+1.5}" y="${y+1.5}" width="${rw-3}" height="${rh-3}" rx="7" fill="${KIND[n.kind]}" fill-opacity="${n.sealed?'0.5':'0.92'}"/>
+      ${rw>52&&rh>32?`<text x="${x+9}" y="${y+18}" font-size="10.5" font-weight="600" fill="#fff" pointer-events="none">${esc(n.name)}</text>
+      <text x="${x+9}" y="${y+31}" font-size="10" fill="#fff" opacity=".85" class="fig" pointer-events="none">${gb(n.size)}</text>`:''}
+    </g>`;
+  }
+  return `<svg width="${w}" height="${h}" style="display:block">${out}</svg>`;
+}
+function mapSVG(w,h){return S.map==='sunburst'?renderSunburst(w,h):renderTreemap(w,h)}
+
+function mapBlock(w,h,note){
+  const root=S.mapRoot||TREE, path=pathOf(root);
+  return `
+  <div class="crumb">
+    ${path.map((n,i)=>i===path.length-1
+      ?`<b>${esc(n.name)} · ${gb(n.size)}</b>`
+      :`<span class="c" data-node="${i===0?'__root':esc(n.name)}">${esc(n.name)}</span> ›`).join(' ')}
+    ${S.mapRoot?`<span class="c" data-node="__root" style="margin-left:6px">↩ 回到整卷</span>`:''}
+  </div>
+  ${S.scan
+    ?`<div style="height:${h}px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:var(--ink-secondary)">
+       <div style="font-size:12.5px">正在扫描 Macintosh HD… <span class="num">${S.scanPct}%</span></div>
+       <div style="width:240px;height:4px;border-radius:2px;background:var(--surface-card-high);overflow:hidden">
+         <div style="width:${S.scanPct}%;height:100%;background:var(--accent-disk)"></div></div>
+       <button class="btn ghost" onclick="cancelScan()">取消扫描</button>
+     </div>`
+    :`<div class="mapwrap">${mapSVG(w,h)}<div class="mapnote">${note??'v1 只读 · 实际占用口径'}</div></div>`}
+  <div class="legend">
+    <span><i style="background:${KIND.dev}"></i>开发者</span><span><i style="background:${KIND.memory}"></i>文稿/AI</span>
+    <span><i style="background:${KIND.gpu}"></i>媒体</span><span><i style="background:${KIND.app}"></i>应用</span>
+    <span><i style="background:${KIND.trash}"></i>废纸篓</span><span><i style="background:${KIND.other}"></i>系统数据</span>
+    <span><i style="background:${KIND.system};opacity:.5"></i>系统密封区(不下钻)</span>
+  </div>`;
+}
+function startScan(){S.scan=true;S.scanPct=0;render();
+  S._scanTimer=setInterval(()=>{S.scanPct+=Math.ceil(Math.random()*14);
+    if(S.scanPct>=100){clearInterval(S._scanTimer);S.scan=false;render();toast('扫描完成 · 结果已缓存')}
+    else render()},160)}
+function cancelScan(){clearInterval(S._scanTimer);S.scan=false;render();toast('已取消,沿用上次结果')}
+
+/* ================= 清单 ================= */
+const maxGb=()=>Math.max(...JUNK.map(j=>j.gb));
+function rowHTML(j){
+  const t=TIER[j.tier], sel=S.sel.has(j.id), off=j.tier==='inuse';
+  return `<div class="row ${sel?'sel':''} ${off?'off':''}" data-row="${j.id}">
+    <div class="cb ${off?'dis':''}" data-cb="${j.id}"></div>
+    <div class="ico" style="background:${j.bg}">${j.tag}</div>
+    <div class="nm"><div class="n">${esc(j.name)}</div><div class="p">${esc(j.path)}</div></div>
+    ${off?`<span class="badge inuse">在用保护 · 终端与构建正在此项目</span>`
+         :`<span class="badge ${t[0]}">${t[1]}</span><div class="meter"><i style="width:${j.gb/maxGb()*100}%"></i></div>`}
+    <div class="sz num">${gb(j.gb)}</div>
+  </div>`;
+}
+function junkListHTML(prefix){
+  const grps=['全局工具缓存','项目产物','AI 模型','孤儿 worktree'];
+  return `<div class="card" id="junkcard" style="flex:none">
+    <div class="card-h"><div class="dot"></div><div class="t">开发者垃圾</div>
+      <div class="note">${prefix??''}白名单识别 · 未识别不显示 · 共 ${gb(SUM.all)}(可安全清理 ${gb(SUM.safe)} / 先检查 ${gb(SUM.check)})</div></div>
+    ${grps.map(g=>{
+      const items=JUNK.filter(j=>j.grp===g);
+      const s=items.reduce((a,j)=>a+j.gb,0);
+      return `<div class="sect">${g}<span class="sum num">${gb(s)}</span></div>${items.map(rowHTML).join('')}`;
+    }).join('')}
+    ${S.sel.size?`<div class="actionbar">
+      <span>已选 <b class="num">${S.sel.size}</b> 项 · <b class="num">${gb(selSum())}</b></span>
+      <span style="flex:1"></span>
+      <button class="btn ghost" onclick="clearSel()">清除勾选</button>
+      <button class="btn accent" onclick="S.sheet=true;render()">清理…</button>
+    </div>`
+    :`<div class="sect" style="justify-content:center;color:var(--ink-tertiary)">默认全不勾 · 右键任意行可排除该目录</div>`}
+  </div>`;
+}
+const selSum=()=>[...S.sel].reduce((s,id)=>s+byId(id).gb,0);
+function clearSel(){S.sel.clear();render()}
+function toggleSel(id){const j=byId(id);if(!j||j.tier==='inuse')return;
+  S.sel.has(id)?S.sel.delete(id):S.sel.add(id);render()}
+function confirmClean(){
+  const ids=[...S.sel], n=ids.length, s=selSum();
+  for(let i=JUNK.length-1;i>=0;i--)if(S.sel.has(JUNK[i].id))JUNK.splice(i,1);
+  S.sel.clear();S.sheet=false;render();
+  toast(`已移入废纸篓 ${n} 项 · 释放 ${gb(s)} · 已记入清理历史`);
+}
+function emptyTrash(){S.trashDlg=false;render();toast('已清空所有卷的废纸篓(原型演示)')}
+
+/* ================= 弹层 ================= */
+function sheetHTML(){
+  const items=[...S.sel].map(byId);
+  return `<div class="overlay" onclick="if(event.target===this){S.sheet=false;render()}">
+   <div class="sheet">
+     <h3>清理 ${items.length} 项</h3>
+     <div class="sub">确认后全部移入废纸篓——清空废纸篓前可随时恢复</div>
+     <div class="list">${items.map(j=>`<div class="row sel" style="cursor:default">
+        <div class="ico" style="background:${j.bg}">${j.tag}</div>
+        <div class="nm"><div class="n">${esc(j.name)}</div><div class="p">${esc(j.path)}</div></div>
+        <span class="badge ${TIER[j.tier][0]}">${TIER[j.tier][1]}</span>
+        <div class="sz num">${gb(j.gb)}</div></div>`).join('')}</div>
+     <div class="total">共释放 <span class="num">${gb(selSum())}</span>(实际占用口径)</div>
+     <div class="foot"><div class="note">在用保护已在删除前复查;每行进废纸篓,唯一的不可逆操作是"清空废纸篓"。</div>
+       <button class="btn" onclick="S.sheet=false;render()">取消</button>
+       <button class="btn accent" onclick="confirmClean()">移入废纸篓</button></div>
+   </div></div>`;
+}
+function trashDlgHTML(){
+  return `<div class="overlay" onclick="if(event.target===this){S.trashDlg=false;render()}">
+   <div class="sheet">
+     <h3>清空所有卷的废纸篓?</h3>
+     <div class="sub">Macintosh HD · 122 项 · 23.2 GB<br>外置卷「Backup」· 6 项 · 0.2 GB</div>
+     <div class="total num">共 128 项 · 23.4 GB,永久删除、不可恢复</div>
+     <div class="foot"><div class="note">包括其他 App 扔进废纸篓的一切内容。</div>
+       <button class="btn" onclick="S.trashDlg=false;render()">取消</button>
+       <button class="btn destruct" onclick="emptyTrash()">清空废纸篓</button></div>
+   </div></div>`;
+}
+
+/* ================= 部件 ================= */
+function trashBtn(){return `<button class="btn" onclick="S.trashDlg=true;render()">🗑 清空废纸篓…<span class="num" style="color:var(--ink-tertiary);font-weight:500">23.4 GB</span></button>`}
+function rescanBtn(){return `<button class="btn" onclick="startScan()">重新扫描</button>`}
+const scanMeta=()=>`<span class="meta num">上次扫描 3 分钟前 · 实际占用口径</span>`;
+
+/* ================= 变体 A:清理页 = 地图 + 清单上下分栏 ================= */
+function pageA(){
+  return `<div class="page on">
+   <div class="ph"><div><h1>清理</h1><div class="sub num">可回收 ${gb(SUM.all)} · 可安全清理 ${gb(SUM.safe)} · 先检查 ${gb(SUM.check)}</div></div>
+     <div class="right">${scanMeta()}${rescanBtn()}${trashBtn()}</div></div>
+   <div class="card">${mapBlock(848,208)}</div>
+   ${junkListHTML()}
+  </div>`;
+}
+/* ================= 变体 B:分段子页(清单 / 地图整页) ================= */
+function pageB(){
+  return `<div class="page on" style="overflow:hidden">
+    <div class="ph"><div><h1>清理</h1><div class="sub num">可回收 ${gb(SUM.all)} · 可安全清理 ${gb(SUM.safe)} · 先检查 ${gb(SUM.check)}</div></div>
+      <div class="right">${scanMeta()}${trashBtn()}</div></div>
+    <div class="subbar">
+      <button class="sp ${S.sub==='junk'?'sel':''}" onclick="S.sub='junk';render()">开发者垃圾</button>
+      <button class="sp ${S.sub==='map'?'sel':''}" onclick="S.sub='map';render()">空间地图</button>
+    </div>
+    <div style="flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:12px;min-height:0;padding-right:2px">
+      ${S.sub==='junk'
+        ? junkListHTML()+`<div class="sect" style="color:var(--ink-tertiary)">子页给清单整页高度:行距更松,组可整段勾选(设计余地)</div>`
+        : `<div class="card" style="flex:1">${mapBlock(848,404,'v1 只读 · 白名单页才可删')}</div>`}
+    </div>
+  </div>`;
+}
+/* ================= 变体 C:地图并入磁盘页,清理页只放清单 ================= */
+function pageDiskC(){
+  return `<div class="page on">
+   <div class="ph"><div><h1>磁盘</h1><div class="sub num">Macintosh HD · 容器 994.6 GB · 可用 67.8 GB(含可清除 12.1 GB)</div></div>
+     <div class="right">${scanMeta()}${rescanBtn()}</div></div>
+   <div class="card tight"><div class="card-h"><div class="dot" style="--ac:var(--accent-disk)"></div>
+      <div class="t" style="--ac:var(--accent-disk)">空间地图</div><div class="note">入口在磁盘页——看容量的人顺手看分布</div></div>
+     ${mapBlock(848,236)}</div>
+   <div class="card tight"><div class="card-h"><div class="dot" style="--ac:var(--accent-disk)"></div>
+      <div class="t" style="--ac:var(--accent-disk)">本地快照</div><div class="note">3 个 · 41.2 GB(现有卡片示意)</div></div>
+     <div class="sect">com.apple.TimeMachine.2026-10-26<span class="sum num">18.9 GB · 2 天前</span></div>
+     <div class="sect">com.apple.TimeMachine.2026-10-27<span class="sum num">14.0 GB · 昨天</span></div>
+     <div class="sect">com.apple.TimeMachine.2026-10-28<span class="sum num">8.3 GB · 3 小时前</span></div></div>
+  </div>`;
+}
+function pageCleanerC(){
+  return `<div class="page on">
+   <div class="ph"><div><h1>清理</h1><div class="sub num">可回收 ${gb(SUM.all)} · 可安全清理 ${gb(SUM.safe)} · 先检查 ${gb(SUM.check)}</div></div>
+     <div class="right">${rescanBtn()}${trashBtn()}</div></div>
+   ${junkListHTML('地图在磁盘页 · ')}
+  </div>`;
+}
+function pagePlaceholder(title){
+  return `<div class="page on"><div class="placeholder">
+    <div class="b">「${esc(title)}」页不在本原型范围</div>
+    <div class="s">悬浮条切变体,或在壳上点「清理」「磁盘」看原型内容</div></div></div>`;
+}
+
+/* ================= 渲染 ================= */
+function render(){
+  if(S.appearance==='dark')document.documentElement.classList.add('dark');
+  else if(S.appearance==='light')document.documentElement.classList.remove('dark');
+  const pages = S.variant==='C' ? {disk:pageDiskC(),cleaner:pageCleanerC()}
+                                : {cleaner: S.variant==='A'?pageA():pageB()};
+  const activeTab = S.tab;
+  document.getElementById('win').innerHTML=`
+   <div class="titlebar"><span class="tl r"></span><span class="tl y"></span><span class="tl g"></span><span class="title">Pulse</span><span style="width:52px"></span></div>
+   <div class="toolbar"><div class="pillbar">
+     ${TABS.map(([k,label,color])=>`<button class="pill ${activeTab===k?'sel':''}" style="--pc:${color}" data-tab="${k}">
+        ${svg(k)}<span class="lbl">${label}</span></button>`).join('')}
+   </div>
+   <input class="search" placeholder="搜索"><div class="gear">${svg('history')}</div></div>
+   <div class="content">
+     ${TABS.filter(([k])=>k===activeTab).map(([k,label])=>pages[k]??pagePlaceholder(label)).join('')}
+     ${S.toast?`<div class="toast">${svg('history')}<span>${esc(S.toast)}</span></div>`:''}
+     ${S.sheet?sheetHTML():''}${S.trashDlg?trashDlgHTML():''}
+   </div>`;
+  document.getElementById('switcher').innerHTML=`
+   <button onclick="cycle(-1)">←</button>
+   <span class="vname">${VNAMES[S.variant]}</span>
+   <button onclick="cycle(1)">→</button>
+   <span class="sep"></span>
+   <div class="mapsel">
+     <button class="${S.map==='sunburst'?'sel':''}" onclick="S.map='sunburst';setParam('map','sunburst');render()">旭日图</button>
+     <button class="${S.map==='treemap'?'sel':''}" onclick="S.map='treemap';setParam('map','treemap');render()">方块图</button>
+   </div>
+   <span class="sep"></span>
+   <button onclick="S.appearance=S.appearance==='dark'?'light':'dark';render()">🌗 深浅</button>
+   <span class="kbd">←/→ 切变体</span>`;
+}
+const VNAMES={A:'A · 地图+清单分栏',B:'B · 分段子页',C:'C · 地图并入磁盘页'};
+function cycle(d){
+  const vs=['A','B','C'];
+  S.variant=vs[(vs.indexOf(S.variant)+d+3)%3];
+  setParam('variant',S.variant);S.tab=S.variant==='C'?'disk':'cleaner';S.sub='junk';S.mapRoot=null;render();
+}
+
+/* ================= 事件(委派) ================= */
+document.addEventListener('click',e=>{
+  if(!e.target.closest('#ctxm')){const m=document.getElementById('ctxm');if(m)m.remove()}
+  const cb=e.target.closest('[data-cb]');if(cb){toggleSel(cb.dataset.cb);return}
+  const pill=e.target.closest('[data-tab]');if(pill){S.tab=pill.dataset.tab;render();return}
+  const nd=e.target.closest('[data-node]');
+  if(nd){
+    const k=nd.dataset.node;
+    if(k==='__root'){S.mapRoot=null;render();return}
+    if(k==='__up'){S.mapRoot=S.mapRoot?.parent??null;render();return}
+    const n=findNode(k);
+    if(!n)return;
+    if(n.sealed){toast('系统密封区:只读,不下钻')}
+    else if(n.children&&n.children.length){S.mapRoot=n;render()}
+    else toast('叶子节点:没有更深层');
+    return;
+  }
+  const row=e.target.closest('[data-row]');
+  if(row&&!e.target.closest('.actionbar')&&!e.target.closest('#ctxm'))toggleSel(row.dataset.row);
+});
+document.addEventListener('contextmenu',e=>{
+  const row=e.target.closest('[data-row]');if(!row)return;
+  e.preventDefault();
+  const old=document.getElementById('ctxm');if(old)old.remove();
+  const j=byId(row.dataset.row);if(!j)return;
+  const m=document.createElement('div');m.id='ctxm';m.className='sheet';
+  m.style.cssText='position:fixed;width:210px;padding:6px;z-index:90;border-radius:12px';
+  m.innerHTML=`<div class="row" onclick="toast('已从扫描排除:${esc(j.name).slice(0,14)}…(原型演示)');document.getElementById('ctxm').remove()">🚫 排除此目录</div>
+    <div class="row" onclick="toast('打开 Finder(原型演示)');document.getElementById('ctxm').remove()">🔍 在 Finder 中显示</div>`;
+  m.style.left=Math.min(e.clientX,innerWidth-230)+'px';
+  m.style.top=Math.min(e.clientY,innerHeight-110)+'px';
+  document.body.appendChild(m);
+});
+document.addEventListener('mousemove',e=>{
+  const el=e.target.closest('[data-node]');
+  if(!el){tipHide();return}
+  const k=el.dataset.node;
+  const n=(k==='__root'||k==='__up')?null:findNode(k);
+  if(!n){tipHide();return}
+  const share=(n.size/TREE.size*100).toFixed(1);
+  tipShow(`<b>${esc(n.name)}</b> · <span class="num">${gb(n.size)}</span>
+    <div class="p">占整卷 ${share}%${n.sealed?' · 只读密封区':(n.children&&n.children.length?' · 点击下钻':' · 叶子')}</div>`,e.clientX,e.clientY);
+});
+document.addEventListener('keydown',e=>{
+  if(e.target.matches('input,textarea,[contenteditable]'))return;
+  if(e.key==='ArrowLeft')cycle(-1);
+  if(e.key==='ArrowRight')cycle(1);
+});
+
+render();
+</script>
+</body>
+</html>
