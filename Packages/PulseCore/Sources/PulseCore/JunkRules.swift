@@ -203,6 +203,9 @@ public enum JunkRuleTable {
     static let purgeAppExplanations = "purge-app (MIT) explanations.json"
     static let pulseCustom = "Pulse 自定"
     static let purgeAppArtifacts = "purge-app (MIT) ProjectArtifactCatalog.swift"
+    /// 对照对齐对象(Mole)的产物清单补的规则:它的许可是 GPL,只借「它认哪些目录、那是干什么的」
+    /// 这两项事实,规则是 Pulse 自己写的(p7-cleaner/11)。
+    static let alignmentReference = "Pulse 自定(对照对齐对象 Mole 的产物清单;GPL,只借目录名与用途)"
 
     /// 「重建要花真实时间」的门槛(票面 p7-cleaner/10:这类一律先检查;与项目产物规则表同一个口径):
     /// 重建的是**环境或编译结果**、而且上游或我们自己的说明里写着慢——Gradle / Maven / uv / sbt /

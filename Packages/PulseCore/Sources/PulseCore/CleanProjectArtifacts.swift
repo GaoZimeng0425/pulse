@@ -10,8 +10,9 @@ import Foundation
 // node_modules)不重复列——外层产物的字节数已经含着它。
 //
 // 规则表(p7-cleaner/10 自 purge-app 的 `ProjectArtifactCatalog` 全量搬运;MIT,可移植):上游
-// 一张表 47 行,这边 38 条——同名的几行(target、_build、.gradle、Pods、build)合成一条,标记取
-// 并集。每条带四样东西,都是上游的形状:
+// 一张表 47 行,合成 37 条——同名的几行(target、_build、.gradle、Pods、build)合成一条,标记取
+// 并集。另有 Pulse 自定的 `dist`(上游没有),与对照对齐对象的产物清单补的七种(p7-cleaner/11;
+// 对齐对象是 GPL,只借目录名与用途),共 45 条。每条带四样东西,都是上游的形状:
 //   · 根标记(`markers`):旁边的工程文件证明「这真是构建产物」。上游相对项目根写,这里相对
 //     产物所在的目录写。上游带子目录的产物里,`ios/Pods`、`android/.gradle` 的工程文件就在产物
 //     旁边(同级文件);只有 sbt 的 `project/target` 的工程文件在再上一级(`parentSibling`)。没有
@@ -591,6 +592,98 @@ public enum ProjectArtifactRuleTable {
             reinstall: "下次构建时重建(第一次会非常慢)",
             markers: [.siblingExtension("uproject")],
             source: JunkRuleTable.purgeAppArtifacts,
+            symbolName: "hammer"
+        ),
+
+        // 对照对齐对象的产物清单补差(p7-cleaner/11):上游 purge-app 的表里没有下面七种。
+        // 它那边不分档,这里按上面的门槛归档;逐种的正查与反查在 `ProjectArtifactAlignmentLedgerTests`。
+        ProjectArtifactRule(
+            id: "artifact.nox",
+            directoryName: ".nox",
+            tier: .checkFirst,
+            rationale: "nox 为跑测试搭的一次性 Python 环境",
+            reinstall: "运行 nox(重新下载依赖,较慢)",
+            markers: [.sibling("noxfile.py")],
+            source: JunkRuleTable.alignmentReference,
+            symbolName: "cube"
+        ),
+
+        // 嵌在 venv / node_modules 这类产物里面的字节码不单独成行(外层的字节数已经含着它)。
+        ProjectArtifactRule(
+            id: "artifact.pycache",
+            directoryName: "__pycache__",
+            tier: .safe,
+            rationale: "Python 解释器为旁边的源码生成的字节码缓存",
+            reinstall: "下次导入时自动重建",
+            markers: [.siblingExtension("py")],
+            source: JunkRuleTable.alignmentReference,
+            symbolName: "hammer"
+        ),
+
+        ProjectArtifactRule(
+            id: "artifact.expo",
+            directoryName: ".expo",
+            tier: .safe,
+            rationale: "Expo 给这个项目记的本地开发状态(上次连的设备、开发服务器的设置)",
+            reinstall: "下次运行 npx expo start 时重建",
+            markers: [
+                .sibling("app.json"),
+                .sibling("app.config.js"),
+                .sibling("app.config.ts"),
+                .sibling("app.config.mjs"),
+                .sibling("expo.json"),
+            ],
+            source: JunkRuleTable.alignmentReference,
+            symbolName: "hammer"
+        ),
+
+        ProjectArtifactRule(
+            id: "artifact.terragrunt-cache",
+            directoryName: ".terragrunt-cache",
+            tier: .checkFirst,
+            rationale: "Terragrunt 为这个模块下载的 Terraform 模块与提供者",
+            reinstall: "运行 terragrunt init(需要联网重新下载)",
+            markers: [.sibling("terragrunt.hcl")],
+            source: JunkRuleTable.alignmentReference,
+            symbolName: "shippingbox"
+        ),
+
+        ProjectArtifactRule(
+            id: "artifact.rn-ndk-build",
+            directoryName: ".cxx",
+            tier: .checkFirst,
+            rationale: "React Native 的安卓工程用 NDK 编译出的中间文件",
+            reinstall: "下次构建安卓包时重新编译(较慢)",
+            markers: [
+                .sibling("build.gradle"),
+                .sibling("build.gradle.kts"),
+            ],
+            source: JunkRuleTable.alignmentReference,
+            symbolName: "hammer"
+        ),
+
+        // 目录名是普通英文词:没有工程文件能证明它是产物,不设标记、恒「先检查」(与 build / dist 同款)。
+        ProjectArtifactRule(
+            id: "artifact.coverage",
+            directoryName: "coverage",
+            tier: .checkFirst,
+            rationale: "测试跑完生成的覆盖率报告;coverage 也是个普通的英文词,个别项目拿它当源码目录名,先检查",
+            reinstall: "重新跑测试并打开覆盖率统计",
+            markers: [],
+            source: JunkRuleTable.alignmentReference,
+            symbolName: "hammer"
+        ),
+
+        // 工程把 DerivedData 放进自己目录的那种配置(用户目录下的是开发工具缓存,不归这里)。
+        // Xcode 的工程文件(.xcodeproj / .xcworkspace)是目录,按扩展名认的标记只认普通文件,所以不设标记。
+        ProjectArtifactRule(
+            id: "artifact.xcode-derived-data",
+            directoryName: "DerivedData",
+            tier: .checkFirst,
+            rationale: "Xcode 为这个工程生成的编译产物与索引;大工程重新编译可能要很久",
+            reinstall: "用 Xcode 打开工程或 xcodebuild 重新编译(大工程很久)",
+            markers: [],
+            source: JunkRuleTable.alignmentReference,
             symbolName: "hammer"
         ),
     ]

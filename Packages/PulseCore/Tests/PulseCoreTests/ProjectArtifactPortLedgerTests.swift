@@ -372,13 +372,19 @@ final class ProjectArtifactPortLedgerTests: XCTestCase {
         XCTAssertGreaterThan(expected.keys.count, 30, "护栏在空转")
     }
 
-    /// 反过来:知识库里的每条规则,账本里都有上游的行指向它——没有绕过账本进来的规则。
+    /// 反过来:规则表里的每条规则,账本里都有上游的行指向它——没有绕过账本进来的规则。
     func testEveryRuleIsReachableFromTheLedger() {
         let ported = Set(ledger.compactMap(\.rule))
-        // Pulse 自定的规则没有上游的行,点名放行。
-        let pulseOwn: Set = ["artifact.dist"]
+        // Pulse 自定的规则没有上游的行,点名放行。对照对齐对象补的七种(p7-cleaner/11)记在
+        // `ProjectArtifactAlignmentLedgerTests` 那边的账本里(反向也查),这里只点名。
+        let pulseOwn: Set = [
+            "artifact.dist",
+            "artifact.nox", "artifact.pycache", "artifact.expo", "artifact.terragrunt-cache",
+            "artifact.rn-ndk-build", "artifact.coverage", "artifact.xcode-derived-data",
+        ]
         for rule in ProjectArtifactRuleTable.builtin where !pulseOwn.contains(rule.id) {
             XCTAssertTrue(ported.contains(rule.id), "规则 \(rule.id) 在账本里没有上游的行指向它")
         }
+        XCTAssertEqual(pulseOwn.count, ProjectArtifactRuleTable.builtin.count - ported.count, "点名放行的条数 = 规则总数 - 有上游行的")
     }
 }
