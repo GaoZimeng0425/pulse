@@ -52,6 +52,11 @@ final class MenuBarController: NSObject {
     /// 收起时刻:点状态按钮收面板时,面板失焦信号与按钮动作的先后不确定——
     /// 短窗内二次到达的点击视为「收下」而非「重开」,防收面板变成关了又开。
     private var closedAt: Date?
+    /// 菜单栏按钮外观的观察句柄(见 armMenuBarAppearanceObservation),随控制器存活。
+    private var menuBarAppearanceObservation: NSKeyValueObservation?
+    /// 徽标当前墨色档(浅 / 深):只为「换档才写一行日志」而记(LogService 教训 ③:
+    /// 只记状态迁移,不记每一跳)。
+    private var badgeColorScheme: ColorScheme?
 
     /// 与设置页同键共享(p1-history/09 槽位配置契约)。
     private static let badgeConfigKey = "settings.menuBarBadge"
@@ -103,6 +108,8 @@ final class MenuBarController: NSObject {
         let staticBadge = UserDefaults.standard.bool(forKey: "debug.staticBadge")
         badgeDisplay.start() // 徽标观察自续环(幂等;原 MenuBarLoadLabel.task 迁居)
         if !staticBadge {
+            // 先观察后首画:按钮进菜单栏后外观才定,那一下的变化不能漏。
+            armMenuBarAppearanceObservation()
             updateBadgeImage()
             armBadgeObservation()
         }
@@ -175,16 +182,44 @@ final class MenuBarController: NSObject {
             MenuBarBadgeConfiguration(rawValue: badgeConfigRaw) ?? .default,
             data: badgeDisplay.data
         )
-        statusItem.button?.image = MenuBarBadgeRenderer.image(
-            for: contents,
-            colorScheme: isDarkAppearance ? .dark : .light
-        )
+        let colorScheme: ColorScheme = isDarkMenuBar ? .dark : .light
+        statusItem.button?.image = MenuBarBadgeRenderer.image(for: contents, colorScheme: colorScheme)
         statusItem.button?.toolTip = contents.map { "\($0.caption) \($0.text)" }
             .joined(separator: "  ")
+        // 换档留痕(含启动首笔):「菜单栏字色不对」类报障先看这行——按钮报的档位与
+        // app 外观并列,一眼分清是判错档还是没跟上。
+        if colorScheme != badgeColorScheme {
+            badgeColorScheme = colorScheme
+            let menuBar = colorScheme == .dark ? "深" : "浅"
+            let app = Self.isDark(NSApp.effectiveAppearance) ? "深" : "浅"
+            LogService.info("徽标墨色换档:菜单栏\(menuBar) / app 外观\(app)", category: "MenuBar")
+        }
     }
 
-    private var isDarkAppearance: Bool {
-        NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+    /// 菜单栏实际明暗:问状态项按钮自己,**不问 app 整体**。macOS 11 起菜单栏明暗由
+    /// 壁纸决定、不看系统深浅模式,`NSStatusItem` 的视图也不再跟 app 外观——自绘
+    /// 内容按按钮的 effectiveAppearance 决定画哪套(AppKit Release Notes for macOS 11,
+    /// NSStatusItem 条目)。系统深色 + 浅壁纸时 app 报深色而菜单栏是浅色,按 app 外观
+    /// 烧出的白字糊在浅菜单栏上(2026-11-29 用户实拍);微信等模板图由系统按菜单栏
+    /// 实际外观填色,所以别家恒对。按钮缺失时才退回 app 外观。
+    private var isDarkMenuBar: Bool {
+        Self.isDark(statusItem.button?.effectiveAppearance ?? NSApp.effectiveAppearance)
+    }
+
+    /// 外观深浅判定(`.darkAqua` 是深——常量是 `.darkAqua` 不是 `.darkA`)。
+    private static func isDark(_ appearance: NSAppearance) -> Bool {
+        appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+    }
+
+    /// 菜单栏明暗变化(换壁纸 / 系统外观切换 / 按钮进菜单栏)→ 徽标重画。观察按钮
+    /// 自己的 effectiveAppearance:依据同一条发布说明,可运行样例见
+    /// stackoverflow.com/questions/62685948(KVO)。Big Sur 起 KVO 会在外观没真变时
+    /// 也响,重画幂等——档位不变 → 缓存命中同一张图,系统零重绘。
+    private func armMenuBarAppearanceObservation() {
+        guard let button = statusItem.button else { return }
+        menuBarAppearanceObservation = button.observe(\.effectiveAppearance) { [weak self] _, _ in
+            Task { @MainActor in self?.updateBadgeImage() }
+        }
     }
 
     /// 徽标观察自续环:显示快照真变才换图(旧标签的 SwiftUI 属性图依赖换成
@@ -272,7 +307,8 @@ final class MenuBarController: NSObject {
                 }
             }
         }
-        // 系统外观切换 → 徽标墨色随外观(渲染缓存键含外观,命中无损)。
+        // 系统外观切换 → 徽标重画:按钮外观的 KVO 之外再兜一手(现读的是菜单栏按钮
+        // 的实际外观,见 isDarkMenuBar;渲染缓存键含外观,档位不变命中无损)。
         DistributedNotificationCenter.default().addObserver(
             forName: Notification.Name("AppleInterfaceThemeChangedNotification"),
             object: nil,
