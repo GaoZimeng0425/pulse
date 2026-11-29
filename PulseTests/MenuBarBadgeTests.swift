@@ -291,6 +291,23 @@ final class MenuBarBadgeTests: XCTestCase {
         }
     }
 
+    // MARK: - 模板图(墨色交给系统)
+
+    /// 全部读数为正常级 → 整张是模板图,颜色由系统按菜单栏实际外观填(菜单栏明暗由壁纸
+    /// 决定,app 自己判深浅烧色会错,2026-11-29 用户实拍);与传入的外观无关。
+    /// 含告警级 → 必须保色不能模板化(模板图整张单色,琥珀 / 红会丢)。
+    @MainActor
+    func testNormalBadgesRenderAsTemplateAndEmphasizedBadgesKeepColor() {
+        let cpu = MenuBarBadgeContent(caption: "CPU", text: "43%", emphasis: .normal)
+        XCTAssertTrue(MenuBarBadgeRenderer.image(for: [cpu], colorScheme: .light).isTemplate)
+        XCTAssertTrue(MenuBarBadgeRenderer.image(for: [cpu], colorScheme: .dark).isTemplate)
+        for emphasis in [MenuBarBadgeContent.Emphasis.warning, .critical] {
+            let ram = MenuBarBadgeContent(caption: "RAM", text: "90%", emphasis: emphasis)
+            let image = MenuBarBadgeRenderer.image(for: [cpu, ram], colorScheme: .dark)
+            XCTAssertFalse(image.isTemplate, "\(emphasis)")
+        }
+    }
+
     // MARK: - 夹具
 
     /// 位图里 alpha 最高的像素(数值文字笔画的核心;小标签只有 55% 墨色),按 sRGB

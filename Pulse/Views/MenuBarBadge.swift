@@ -5,7 +5,8 @@ import SwiftUI
 // 菜单栏徽标可配置(p1-history/09)的参数化位图渲染器。渲染先例的血泪教训沿用——MenuBarExtra 的 label 里
 // 多张位图 Image 只渲染第一张,双徽标必须一次 ImageRenderer 合成**单张**
 // 位图交系统(.renderingMode(.original),foregroundStyle 会被 NSStatusItem
-// 剥掉,只有位图保得住颜色)。
+// 剥掉,只有位图保得住颜色)。两种交法:全部读数为常规档 → 模板图,颜色由系统按
+// 菜单栏实际外观填;含告警色 → 保色位图(取舍见 image(for:colorScheme:))。
 
 // 槽位配置与数据快照在核心层 MenuBarBadgeConfiguration.swift,LRU 在 LRUBoundedCache.swift;
 // 配置 → 渲染输入在 MenuBarBadgeComposer.swift。
@@ -26,12 +27,20 @@ enum MenuBarBadgeRenderer {
     private static var cache = LRUBoundedCache<String, NSImage>(capacity: cacheCapacity)
 
     static func image(for contents: [MenuBarBadgeContent], colorScheme: ColorScheme) -> NSImage {
-        let key = cacheKey(for: contents, colorScheme: colorScheme)
+        // 全部常规档 = 模板图:颜色由系统按菜单栏**实际**外观填,同菜单栏其他图标(逐屏
+        // 正确、换壁纸即时)。菜单栏明暗自 macOS 11 起由壁纸决定,不等于系统深浅模式,
+        // 也不等于 app / 状态项按钮报的外观(本机 macOS 27 实测按钮就跟 app 走,
+        // 2026-11-29 换档日志定谳)——自己判深浅烧色,内屏浅菜单栏上必错。模板图只取
+        // alpha,墨色固定画黑,外观不进缓存键。含告警色的图必须保色,不能模板化
+        // (整张只剩单色,琥珀 / 红会丢)。
+        let isTemplate = contents.allSatisfy { $0.emphasis == .normal }
+        let scheme: ColorScheme = isTemplate ? .light : colorScheme
+        let key = cacheKey(for: contents, colorScheme: scheme)
         if let cached = cache.hit(key) {
             return cached
         }
 
-        let ink = ink(for: colorScheme)
+        let ink = ink(for: scheme)
         let renderer = ImageRenderer(
             content: HStack(alignment: .center, spacing: 5) {
                 ForEach(Array(contents.enumerated()), id: \.offset) { _, content in
@@ -40,14 +49,14 @@ enum MenuBarBadgeRenderer {
                         badge(
                             caption: content.caption,
                             valueText: content.text,
-                            valueColor: color(for: content.emphasis, scheme: colorScheme),
+                            valueColor: color(for: content.emphasis, scheme: scheme),
                             ink: ink,
                             slotWidth: content.slotWidth
                         )
                     case .stacked:
                         stackedBadge(
                             lines: content.text.components(separatedBy: "\n"),
-                            color: color(for: content.emphasis, scheme: colorScheme),
+                            color: color(for: content.emphasis, scheme: scheme),
                             slotWidth: content.slotWidth
                         )
                     }
@@ -75,7 +84,7 @@ enum MenuBarBadgeRenderer {
             fallback.unlockFocus()
             rendered = fallback
         }
-        rendered.isTemplate = false // 绝不让系统把颜色又模板化掉
+        rendered.isTemplate = isTemplate // 常规档交给系统填色;告警档保色,绝不被模板化掉
         cache.insert(rendered, forKey: key)
         return rendered
     }
