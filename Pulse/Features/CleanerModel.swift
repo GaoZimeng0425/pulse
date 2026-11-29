@@ -183,6 +183,9 @@ final class CleanerModel {
     ///   - markerExists: 项目产物标记探测(cleaner-hardening/02;生产查盘,测试注入假集合)。
     ///   - markerFileExtensions: 按扩展名认的项目标记要的目录清单(p7-cleaner/10;生产用
     ///     `ProjectArtifactMatcher.fileExtensions(ofDirectory:)`,测试注入固定集合)。
+    ///   - artifactContentProbe: 项目产物内容检查要的盘上事实(p7-cleaner/11;三类拒绝:被仓库
+    ///     跟踪的文件、嵌套的代码仓库、部署密钥)。生产 `.live`(只读:仓库索引、产物目录的
+    ///     直接子项);测试注入假实现。
     ///   - directoryEnumerator: 生产扫描用的目录枚举器(arch-clean/01:必传,组装点在
     ///     `CleanAssembly`);测试可另经 `startScan(using:)` 单次覆盖。
     ///   - installedAppInventory / runningApps / trashInventory: **必传**(arch-clean/01)——
@@ -212,6 +215,7 @@ final class CleanerModel {
         markerExists: @escaping (String) -> Bool = { FileManager.default.fileExists(atPath: $0) },
         markerFileExtensions: @escaping (String)
             -> Set<String> = { ProjectArtifactMatcher.fileExtensions(ofDirectory: $0) },
+        artifactContentProbe: ArtifactContentProbes = .live,
         installedAppInventory: @escaping @Sendable ([SpaceNode], Bool, String) -> InstalledAppInventory,
         runningApps: @escaping @Sendable () -> [RunningAppIdentity],
         trashInventory: @escaping @Sendable () async -> TrashInventory?,
@@ -237,6 +241,7 @@ final class CleanerModel {
         self.homeDirectory = PathNormalization.normalize(homeDirectory)
         self.markerExists = markerExists
         self.markerFileExtensions = markerFileExtensions
+        self.artifactContentProbe = artifactContentProbe
         self.aiManifestReader = aiManifestReader
         trashInventorySource = trashInventory
         overviewTrashCounter = OverviewTrashCounter(source: trashInventory)
@@ -245,6 +250,7 @@ final class CleanerModel {
     @ObservationIgnored private let directoryEnumerator: any CleanDirectoryEnumerator
     @ObservationIgnored private let markerExists: (String) -> Bool
     @ObservationIgnored private let markerFileExtensions: (String) -> Set<String>
+    @ObservationIgnored private let artifactContentProbe: ArtifactContentProbes
     @ObservationIgnored private let trashInventorySource: @Sendable () async -> TrashInventory?
     /// 系统级条目的授权通道(p7-cleaner/05):生产 Live(弹系统管理员密码框、以 root 跑
     /// 复核脚本);测试注入假实现。
@@ -712,7 +718,8 @@ final class CleanerModel {
             roots: key.roots,
             excludedPathPrefixes: excluded,
             fileExists: markerExists,
-            fileExtensions: markerFileExtensions
+            fileExtensions: markerFileExtensions,
+            contentProbe: artifactContentProbe
         )
         // 卸载残留(p5-cleaner/02):全集完整才判;采集失败 / 扫描取消 = 整组不出
         // (fail-closed,`orphanDetectionUnavailableReason` 如实说)。全集随 phase 落位,

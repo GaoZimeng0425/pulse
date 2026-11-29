@@ -690,7 +690,8 @@ public enum ProjectArtifactRuleTable {
 }
 
 /// 项目产物匹配器:跑在扫描树上(与 04 同一棵树,不二次扫盘)。匹配是纯值:盘上事实一律经闭包注入;
-/// 只有末尾那个生产用的目录清单探测自己列目录。
+/// 只有末尾那个生产用的目录清单探测自己列目录。名字与拒绝条件都对上之后,还要过一道内容检查
+/// (`ArtifactContentCheck`,p7-cleaner/11):三类拒绝命中不列,查不完落「先检查」。
 public enum ProjectArtifactMatcher {
     /// - Parameters:
     ///   - trees: 扫描产出(`SpaceScanResult.trees`)。
@@ -699,6 +700,8 @@ public enum ProjectArtifactMatcher {
     ///   - fileExists: 根标记与拒绝条件的探测(Live 传 FileManager;只对目录名已命中的少数目录调用)。
     ///   - fileExtensions: 按扩展名认的根标记要的目录清单(某目录的直接子项里文件扩展名的集合)。
     ///     只在规则带 `siblingExtension` 标记时才调用;默认空集 = 这种标记永不成立(不传就不认)。
+    ///   - contentProbe: 内容检查要的盘上事实(p7-cleaner/11;生产传 `.live`)。默认「一律读不了」=
+    ///     所有产物落「先检查」(不传就不担保)。
     /// - Returns: 每个产物一个候选(按项目分组语义由 `projectName` 携带),
     ///   组内大到小;`newestChangeEpoch` = 项目年龄(不是产物自身的)。
     public static func artifacts(
@@ -707,7 +710,8 @@ public enum ProjectArtifactMatcher {
         rules: [ProjectArtifactRule] = ProjectArtifactRuleTable.builtin,
         excludedPathPrefixes: [String] = [],
         fileExists: (String) -> Bool,
-        fileExtensions: (String) -> Set<String> = { _ in [] }
+        fileExtensions: (String) -> Set<String> = { _ in [] },
+        contentProbe: ArtifactContentProbes = .unavailable
     ) -> [JunkCandidate] {
         let rulesByName = Dictionary(uniqueKeysWithValues: rules.map { ($0.directoryName, $0) })
         var out: [JunkCandidate] = []
@@ -722,6 +726,8 @@ public enum ProjectArtifactMatcher {
             listedExtensions[directory] = value
             return value
         }
+        // 内容检查跨扫描根共用:同一个仓库的索引只读一次。
+        var content = ArtifactContentCheck(trees: trees, probe: contentProbe)
 
         for root in roots {
             let rootPath = PathNormalization.normalize(root)
@@ -733,8 +739,10 @@ public enum ProjectArtifactMatcher {
                 ofDirectChildrenOf: rootNode,
                 rulesByName: rulesByName,
                 excluded: excludedPathPrefixes,
+                scanRoot: rootNode.path,
                 fileExists: fileExists,
                 fileExtensions: extensionsOf,
+                content: &content,
                 into: &out
             )
 
@@ -746,8 +754,10 @@ public enum ProjectArtifactMatcher {
                         ofDirectChildrenOf: node,
                         rulesByName: rulesByName,
                         excluded: excludedPathPrefixes,
+                        scanRoot: rootNode.path,
                         fileExists: fileExists,
                         fileExtensions: extensionsOf,
+                        content: &content,
                         into: &out
                     )
                     for child in node.children
@@ -764,7 +774,8 @@ public enum ProjectArtifactMatcher {
     }
 
     /// 一个目录的直接子项里命中规则的 → 候选;零字节非部分不列(与 04 同款噪音纪律)。
-    /// 命中 = 目录名对上 + 根标记成立(或不要求)+ 拒绝条件一个都不成立。
+    /// 命中 = 目录名对上 + 根标记成立(或不要求)+ 拒绝条件一个都不成立 + 内容检查没被拒。
+    /// 内容检查没查完的:「可安全清理」的降为「先检查」,说明后面加半句原因;本来是「先检查」的原样。
     ///
     /// projectName 携带产物**直接父目录的完整路径**(cleaner-junk-card-fixes/02):
     /// 完整路径键两头都对——同一路径必同卡,不同路径(哪怕末段同名,如两个仓库
@@ -775,8 +786,10 @@ public enum ProjectArtifactMatcher {
         ofDirectChildrenOf node: SpaceNode,
         rulesByName: [String: ProjectArtifactRule],
         excluded: [String],
+        scanRoot: String,
         fileExists: (String) -> Bool,
         fileExtensions: (String) -> Set<String>,
+        content: inout ArtifactContentCheck,
         into out: inout [JunkCandidate]
     ) {
         for child in node.children where child.kind == .directory {
@@ -787,17 +800,27 @@ public enum ProjectArtifactMatcher {
                   }) || rule.markers.isEmpty,
                   !rule.refuseWhenPresent.contains(where: { fileExists(child.path + "/" + $0) })
             else { continue }
+            let verdict = content.verdict(for: child, scanRoot: scanRoot)
+            if case .refused = verdict {
+                continue
+            }
+            let demoted: ArtifactContentGap? = if case let .unverifiable(gap) = verdict,
+                                                  rule.tier == .safe {
+                gap
+            } else {
+                nil
+            }
             out.append(JunkCandidate(
                 ruleID: rule.id,
                 group: .projectArtifacts,
                 title: rule.directoryName,
                 path: child.path,
-                tier: rule.tier,
+                tier: demoted == nil ? rule.tier : .checkFirst,
                 bytes: child.accountedBytes,
                 fileCount: child.fileCount,
                 isPartial: child.isPartial,
                 allReclaimableAccounting: child.allReclaimableAccounting,
-                rationale: rule.displayedRationale,
+                rationale: demoted.map { rule.displayedRationale + "(\($0.note))" } ?? rule.displayedRationale,
                 symbolName: rule.symbolName,
                 projectName: node.path,
                 newestChangeEpoch: projectAge(of: node, rulesByName: rulesByName),

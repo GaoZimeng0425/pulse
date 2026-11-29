@@ -46,19 +46,22 @@ final class ProjectArtifactTests: XCTestCase {
 
     /// 匹配入口:`files` = 盘上存在的标记文件全集;nil = 一律视作存在(只测非标记口径的用例)。
     /// `extensions` = 各目录里文件的扩展名集合(按扩展名认的根标记用);默认空 = 这种标记不成立。
+    /// 内容检查的探测默认「盘上什么都没有」——这里只测名字与标记;内容检查在 `ArtifactContentCheckTests`。
     private func match(
         in trees: [SpaceNode],
         roots: [String],
         excludedPathPrefixes: [String] = [],
         files: Set<String>? = nil,
-        extensions: (String) -> Set<String> = { _ in [] }
+        extensions: (String) -> Set<String> = { _ in [] },
+        contentProbe: ArtifactContentProbes = .nothingOnDisk
     ) -> [JunkCandidate] {
         ProjectArtifactMatcher.artifacts(
             in: trees,
             roots: roots,
             excludedPathPrefixes: excludedPathPrefixes,
             fileExists: { path in files.map { $0.contains(path) } ?? true },
-            fileExtensions: extensions
+            fileExtensions: extensions,
+            contentProbe: contentProbe
         )
     }
 
@@ -562,7 +565,8 @@ final class ProjectArtifactTests: XCTestCase {
             fileExtensions: { directory in
                 listed.append(directory)
                 return ["sln"]
-            }
+            },
+            contentProbe: .nothingOnDisk
         )
         XCTAssertEqual(Set(out.map(\.path)), ["/dev/proj/bin", "/dev/proj/obj"])
         XCTAssertEqual(listed, ["/dev/proj"])
