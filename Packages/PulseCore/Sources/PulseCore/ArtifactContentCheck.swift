@@ -416,10 +416,13 @@ enum GitDirectoryLocator {
     }
 }
 
-/// 有界读:一个文件的前 `limit + 1` 个字节(多读的一个让调用方发现超出)。打开时**不跟符号链接、
-/// 不阻塞**,打开后对着**已经打开的那份**核对是普通文件——先查类型再打开,中间可以被换成链接、
-/// 管道或大文件;管道会让「打开来读」卡到有写入方为止。读不了、不是普通文件 = nil。
+/// 有界读:一个文件的前 `limit + 1` 个字节(多读的一个让调用方发现超出)。打开时**不跟最后一段的
+/// 符号链接、不阻塞**,打开后对着**已经打开的那份**核对是普通文件——先查类型再打开,中间可以被
+/// 换成链接、管道或大文件;管道会让「打开来读」卡到有写入方为止。读不了、不是普通文件 = nil。
+/// `O_NOFOLLOW` 只管路径的**最后一段**:中间某一段是不是符号链接它不管。这够用的前提在扫描
+/// 引擎——目录链接不下潜,能走到这里的路径都是真目录一级级走过来的(`SpaceScanEngine`)。
 enum BoundedFileReader {
+    /// 一次系统调用读一块:要读的上限最多十几 MB,64 KiB 的块循环次数不多、也不白占内存。
     private static let chunkBytes = 64 << 10
 
     static func read(_ path: String, limit: Int) -> Data? {
@@ -444,6 +447,7 @@ enum BoundedFileReader {
             } // 读到了头
             data.append(contentsOf: buffer[..<received])
         }
-        return data
+        // 最后一块可能读过了头(块比剩余的上限大):交出去的恰好是 `limit + 1` 个字节以内。
+        return data.prefix(limit + 1)
     }
 }

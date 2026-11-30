@@ -208,16 +208,28 @@ final class GitIndexFileTests: XCTestCase {
         ]
         try process.run()
         process.waitUntilExit()
+        // 跑不动就是失败,不当「跳过」:找不到可直接运行的 git 才跳过(见 realGitExecutable);
+        // 找到了却跑不动,多半是被测的形状在这台机器的 git 上真的不支持——悄悄跳过等于用例白写。
         guard process.terminationStatus == 0 else {
-            throw XCTSkip("git \(arguments.first ?? "") 没跑成功(退出码 \(process.terminationStatus))")
+            XCTFail("git \(arguments.first ?? "") 没跑成功(退出码 \(process.terminationStatus))")
+            throw GitCommandFailed()
         }
     }
+
+    private struct GitCommandFailed: Error {}
 
     func testReadsWhatRealGitWrites() throws {
         let git = try Self.realGitExecutable()
         // (索引版本, 仓库的哈希格式)。SHA-256 仓库(初始化时 --object-format=sha256)的索引尾部校验是
         // 32 字节、条目里的对象编号也是 32 字节——两种形状都要读得出。
-        for (version, hashFormat) in [(2, "sha1"), (4, "sha1"), (2, "sha256"), (4, "sha256")] {
+        // 带扩展标志的条目(「意图添加」)会把索引版本顶到 3——版本 3 的两个组合多走这一步。
+        let combinations: [(version: Int, hashFormat: String, intentToAdd: Bool)] = [
+            (2, "sha1", false), (4, "sha1", false), (2, "sha256", false), (4, "sha256", false),
+            (3, "sha1", true), (3, "sha256", true),
+        ]
+        for combination in combinations {
+            let version = combination.version
+            let hashFormat = combination.hashFormat
             let directory = FileManager.default.temporaryDirectory
                 .appendingPathComponent("pulse-index-\(version)-\(hashFormat)-\(UUID().uuidString)", isDirectory: true)
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
@@ -238,6 +250,10 @@ final class GitIndexFileTests: XCTestCase {
             }
             // 提交一次:索引里会多出 TREE 扩展块——校验和与「跳过扩展块」都要把它算进去。
             try Self.run(git, ["commit", "-q", "-m", "x"], in: directory)
+            if combination.intentToAdd {
+                try Data("x".utf8).write(to: directory.appendingPathComponent("intent.txt"))
+                try Self.run(git, ["add", "-N", "intent.txt"], in: directory)
+            }
 
             let data = try Data(contentsOf: directory.appendingPathComponent(".git/index"))
             XCTAssertEqual(data.prefix(4), Data("DIRC".utf8))
@@ -245,15 +261,30 @@ final class GitIndexFileTests: XCTestCase {
                 UInt32(bigEndian: $0.loadUnaligned(fromByteOffset: 4, as: UInt32.self))
             }
             XCTAssertEqual(headerVersion, UInt32(version), "索引文件的版本头")
+            XCTAssertNotNil(
+                data.range(of: Data("TREE".utf8)),
+                "自检:提交之后索引里带着 TREE 扩展块——「跳过扩展块」与校验和都要把它算进去"
+            )
 
             let pipe = Pipe()
             try Self.run(git, ["ls-files", "-z"], in: directory, stdout: pipe)
             let listed = pipe.fileHandleForReading.readDataToEndOfFile()
             let expected = String(bytes: listed, encoding: .utf8)?
                 .split(separator: "\0").map(String.init) ?? []
-            XCTAssertEqual(expected, [
-                "a.txt", "dist/out.js", "package.json", "src/b.txt", "src/c.txt", "src/深/nested/c.txt",
-            ])
+            XCTAssertEqual(
+                expected,
+                combination.intentToAdd
+                    ? [
+                        "a.txt",
+                        "dist/out.js",
+                        "intent.txt",
+                        "package.json",
+                        "src/b.txt",
+                        "src/c.txt",
+                        "src/深/nested/c.txt",
+                    ]
+                    : ["a.txt", "dist/out.js", "package.json", "src/b.txt", "src/c.txt", "src/深/nested/c.txt"]
+            )
             XCTAssertEqual(GitIndexFile.trackedPaths(in: data), .tracked(expected), "索引版本 \(version),\(hashFormat) 仓库")
         }
     }

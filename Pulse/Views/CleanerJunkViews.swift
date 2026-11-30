@@ -312,7 +312,7 @@ struct JunkListCard: View {
 
     /// 「全选安全项」的悬停说明(下钻返回行与组头各有一枚同样的按钮)。
     private var selectSafeHelp: String {
-        "只勾「可安全清理」、不在用、也不在\(CleanInUse.recentActivityTitle)里的项;「先检查」、在用保护与\(CleanInUse.recentActivityTitle)的项目产物永远要你亲手勾"
+        "只勾「可安全清理」、不在用、也不在\(CleanInUse.recentActivityTitle)里的项;「先检查」、在用保护、\(CleanInUse.recentActivityTitle)或改动时间未知的项目产物永远要你亲手勾"
     }
 
     /// 组排序(08 起各组独立;读写走模型的穷举 switch,新组必须表态)。
@@ -390,16 +390,17 @@ struct JunkListCard: View {
         let checkState: CleanerCheckBox.CheckState = stateItems.isEmpty || selectedCount == 0
             ? .off
             : (selectedCount == stateItems.count ? .on : .mixed)
-        // 文案名词随组(项目产物 = 项目 / 产物;卸载残留 = 应用 / 残留)。
-        let owner = group == .uninstallLeftovers ? "应用" : "项目"
-        let item = group == .uninstallLeftovers ? "残留" : "产物"
+        // 文案名词随组(项目产物 = 项目 / 产物;卸载残留 = 应用 / 残留)。这张卡两个分组共用。
+        let isUninstallLeftovers = group == .uninstallLeftovers
+        let owner = isUninstallLeftovers ? "应用" : "项目"
+        let item = isUninstallLeftovers ? "残留" : "产物"
         // 悬停说明按分组分:项目产物有「近期活动」这一层(改不了自动勾),卸载残留没有。
-        let idleHelp = group == .uninstallLeftovers
+        let idleHelp = isUninstallLeftovers
             ? "本\(owner)没有「可安全清理」\(item)——「先检查」项不进自动勾选,逐个手勾(手动勾选后这里会如实显示)"
             : "本\(owner)的\(item)都进不了自动勾选——「先检查」的,或\(CleanInUse.recentActivityTitle)的、改动时间未知的,都须逐个手勾(手动勾选后这里会如实显示)"
-        let groupHelp = group == .uninstallLeftovers
+        let groupHelp = isUninstallLeftovers
             ? "全选/全清本\(owner)「可安全清理」\(item);「先检查」项不进自动勾选,须逐个手勾(手勾后父级如实显示)"
-            : "全选/全清本\(owner)里能自动勾的\(item);「先检查」与\(CleanInUse.recentActivityTitle)的\(item)不进自动勾选,须逐个手勾(手勾后父级如实显示)"
+            : "全选/全清本\(owner)里能自动勾的\(item);「先检查」与\(CleanInUse.recentActivityTitle)、改动时间未知的\(item)不进自动勾选,须逐个手勾(手勾后父级如实显示)"
         return VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 8) {
                 if allInUse {
@@ -424,7 +425,7 @@ struct JunkListCard: View {
                     // 卸载残留:显示名 = bundle id 尾段(spec §11),全 id 进 meta 区分同尾段的 app。
                     // 项目产物:显示名 = 父目录完整路径的末段,全路径进 meta 区分同名目录
                     // (cleaner-junk-card-fixes/02)。
-                    Text(group == .uninstallLeftovers
+                    Text(isUninstallLeftovers
                         ? OrphanLeftoverDetector.displayName(ofBundleID: projectGroup.projectName)
                         : (projectGroup.projectName as NSString).lastPathComponent)
                         .font(.system(size: 14.5, weight: .bold))

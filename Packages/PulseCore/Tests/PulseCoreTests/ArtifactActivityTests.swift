@@ -174,6 +174,32 @@ final class ArtifactActivityTests: XCTestCase {
         XCTAssertTrue(CleanInUse.isSafeAutoSelectable(cache, entries: [], now: now))
     }
 
+    /// 「所在的项目」是产物的直接父目录那一层(与清单归组、在用保护同一个口径):monorepo 里只改了
+    /// 仓库根、没动子包,子包下的产物不因此算近期。这是既有口径带来的落差,摆在这里让人看见——
+    /// 要按整个仓库算,得先找到仓库根,那是另一个改动。
+    func testTheProjectIsTheDirectParentNotTheWholeRepository() throws {
+        func web(_ projectNewest: Double) -> SpaceNode {
+            dir("repo", under: "/dev", newest: now - 1 * day, children: [
+                dir("apps", under: "/dev/repo", children: [
+                    dir("web", under: "/dev/repo/apps", newest: projectNewest, children: [
+                        dir("node_modules", under: "/dev/repo/apps/web", newest: now - 30 * day, bytes: 100),
+                    ]),
+                ]),
+            ])
+        }
+        func activity(of project: SpaceNode) throws -> ArtifactActivity {
+            let out = ProjectArtifactMatcher.artifacts(
+                in: [dir("dev", under: "/", children: [project])], roots: ["/dev"], excludedPathPrefixes: [],
+                fileExists: { $0.hasSuffix("/package.json") },
+                fileExtensions: { _ in [] },
+                contentProbe: .nothingOnDisk
+            )
+            return try XCTUnwrap(out.first).artifactActivity(now: now)
+        }
+        XCTAssertEqual(try activity(of: web(now - 40 * day)), .quiet, "仓库根昨天动过、子包没动:不算近期(已知的落差)")
+        XCTAssertEqual(try activity(of: web(now - 2 * day)), .recent, "子包自己前几天动过:算近期")
+    }
+
     // MARK: 自动勾选资格(单出处 CleanInUse.isSafeAutoSelectable)
 
     /// 票面验收 3:6 天前有活动的产物不进一键清理;8 天前的按档位进。

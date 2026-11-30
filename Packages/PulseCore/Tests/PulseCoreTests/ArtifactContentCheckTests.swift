@@ -520,6 +520,12 @@ final class ArtifactContentCheckTests: XCTestCase {
         XCTAssertEqual(probe.filePrefix(file.path, 100), Data(repeating: 7, count: 10), "不够上限就给全部")
         XCTAssertNil(probe.filePrefix(directory.appendingPathComponent("missing").path, 4))
 
+        // 上限跨过读取块(64 KiB)时也只交出「上限 + 1」个字节:块比剩余的上限大,不能把读过的头整块交出去。
+        try Data(repeating: 9, count: 200_000).write(to: directory.appendingPathComponent("big"))
+        let big = directory.appendingPathComponent("big").path
+        XCTAssertEqual(probe.filePrefix(big, 100_000)?.count, 100_001)
+        XCTAssertEqual(probe.filePrefix(big, 199_999)?.count, 200_000, "不够上限就给全部")
+
         // 不跟符号链接:指向真文件的链接也不读(要读的是哪一份,由调用方按扫描树定)。
         try FileManager.default.createSymbolicLink(
             atPath: directory.appendingPathComponent("alias").path,
@@ -528,8 +534,20 @@ final class ArtifactContentCheckTests: XCTestCase {
         XCTAssertNil(probe.filePrefix(directory.appendingPathComponent("alias").path, 4), "符号链接不跟")
 
         // 管道不读也不卡:打开之后核对不是普通文件,直接给 nil(不会等到有写入方为止)。
-        XCTAssertEqual(mkfifo(directory.appendingPathComponent("pipe").path, 0o600), 0)
-        XCTAssertNil(probe.filePrefix(directory.appendingPathComponent("pipe").path, 4), "管道")
+        // 万一「不阻塞」被改坏,读取会卡在打开那一步——两秒后有人在另一头开一下写端,让它读出
+        // 空数据、断言失败,而不是把整个测试进程挂死。
+        let pipePath = directory.appendingPathComponent("pipe").path
+        XCTAssertEqual(mkfifo(pipePath, 0o600), 0)
+        let lateWriter = Task.detached {
+            try? await Task.sleep(for: .seconds(2))
+            // 没人读就立刻失败:正常路径下这一下什么也不做,不会自己也卡住。
+            let writer = open(pipePath, O_WRONLY | O_NONBLOCK)
+            if writer >= 0 {
+                close(writer)
+            }
+        }
+        XCTAssertNil(probe.filePrefix(pipePath, 4), "管道")
+        lateWriter.cancel()
     }
 
     func testLiveChildNamesListWhatIsThereWithoutFollowingLinks() throws {
@@ -559,6 +577,14 @@ final class ArtifactContentCheckTests: XCTestCase {
     // MARK: 拿真 git 仓库走通全链(找不到可直接运行的 git 就跳过)
 
     func testEndToEndOnARealRepository() throws {
+        // SHA-1 与 SHA-256 两种仓库各走一遍:SHA-256 的索引是另一种形状,「被跟踪 → 不列」对它
+        // 也要精确生效,而不是落进「读不了 → 先检查」。
+        for hashFormat in ["sha1", "sha256"] {
+            try assertEndToEndOnARealRepository(hashFormat: hashFormat)
+        }
+    }
+
+    private func assertEndToEndOnARealRepository(hashFormat: String) throws {
         let git = try GitIndexFileTests.realGitExecutable()
         let base = try temporaryDirectory()
         let repository = base.appendingPathComponent("repo", isDirectory: true)
@@ -571,7 +597,7 @@ final class ArtifactContentCheckTests: XCTestCase {
         try Data("{}".utf8).write(to: repository.appendingPathComponent("package.json"))
         try Data("x".utf8).write(to: repository.appendingPathComponent("dist/out.js"))
         try Data("x".utf8).write(to: repository.appendingPathComponent("node_modules/leftpad/index.js"))
-        try GitIndexFileTests.run(git, ["init", "-q"], in: repository)
+        try GitIndexFileTests.run(git, ["init", "-q", "--object-format=\(hashFormat)"], in: repository)
         try GitIndexFileTests.run(git, ["add", "package.json", "dist"], in: repository)
 
         // 扫描根是临时目录本身(树上得有这个节点),仓库是它下面的 repo。

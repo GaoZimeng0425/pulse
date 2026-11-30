@@ -193,7 +193,8 @@ public enum ArtifactActivity: Sendable, Equatable {
     case recent
     /// 两头都在窗口之外:按档位。
     case quiet
-    /// 产物自己的改动时间读不到(旧版的扫描结果、子树没扫全、目录里只有空目录):不知道,
+    /// 产物自己的改动时间读不到、项目也不在近 7 天内(旧版的扫描结果、子树没扫全、目录里只有空目录):
+    /// 不知道,
     /// 按最近的对待——默认不勾,界面上如实说「改动时间未知」,不冒充「近期」。
     case unknown
 }
@@ -203,7 +204,7 @@ public extension JunkCandidate {
     /// 看两头:产物自己的目录(`artifactNewestChangeEpoch`),和它所在的项目(项目年龄
     /// `newestChangeEpoch`,不含产物子树)。任一在窗口之内就是近期——只看产物自己的话,今天还在改、
     /// 依赖却是两周前装的项目会被自动勾上,正是票面目标句说不该发生的事。
-    /// 产物自己的时间读不到就是 `.unknown`:项目旧也补不上,产物有没有在动仍然不知道。
+    /// 产物自己的时间读不到、项目也不在窗口之内 = `.unknown`:项目旧也补不上,产物有没有在动仍然不知道。
     func artifactActivity(now: TimeInterval) -> ArtifactActivity {
         guard group == .projectArtifacts else { return .quiet }
         // 改动时间在未来(时钟回拨、拷贝保留了时间)也算近期:now - newest 是负数,落进窗口内。
