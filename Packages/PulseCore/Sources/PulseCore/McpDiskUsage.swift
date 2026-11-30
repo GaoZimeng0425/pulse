@@ -62,8 +62,10 @@ public enum DiskUsageQuery {
     }
 
     /// 各扫描根的一级子目录合并排行(多根各自带路径前缀,天然不混)。
+    /// 先合并再排序,拆成两步写:整条链写在一个表达式里会超出类型检查的时间上限。
     public static func topLevel(in trees: [SpaceNode], limit: Int) -> [SpaceNode] {
-        trees.flatMap { topChildren(of: $0, limit: .max) }
+        let merged = trees.flatMap { topChildren(of: $0, limit: Int.max) }
+        return merged
             .sorted {
                 $0.accountedBytes != $1.accountedBytes
                     ? $0.accountedBytes > $1.accountedBytes : $0.path < $1.path

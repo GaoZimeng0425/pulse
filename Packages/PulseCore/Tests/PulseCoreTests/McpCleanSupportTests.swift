@@ -27,12 +27,16 @@ final class McpCleanSupportTests: XCTestCase {
         )
     }
 
-    // MARK: 求交(安全档 ∩ 非在用)
+    // MARK: 求交(自动勾选资格:安全档 ∩ 非在用 ∩ 项目产物不在近期活动)
+
+    /// 近期活动要对着「现在」算(p7-cleaner/11):固定一个时刻(别处的 now 是 Date,这里不重名)。
+    private let fixedNow: TimeInterval = 1_800_000_000
 
     private func candidate(
         path: String,
         tier: CleanSafetyTier,
-        group: JunkGroup = .globalToolCache
+        group: JunkGroup = .globalToolCache,
+        artifactNewestChangeEpoch: Double? = nil
     ) -> JunkCandidate {
         JunkCandidate(
             ruleID: "test",
@@ -45,7 +49,8 @@ final class McpCleanSupportTests: XCTestCase {
             isPartial: false,
             allReclaimableAccounting: true,
             rationale: "测试",
-            symbolName: "folder"
+            symbolName: "folder",
+            artifactNewestChangeEpoch: artifactNewestChangeEpoch
         )
     }
 
@@ -59,7 +64,8 @@ final class McpCleanSupportTests: XCTestCase {
                 "/no/such/path",
             ],
             candidates: [safe, checkFirst],
-            activityEntries: []
+            activityEntries: [],
+            now: fixedNow
         )
         XCTAssertEqual(result.matched.map(\.path), ["/Users/dev/proj/node_modules"])
         XCTAssertEqual(result.unrecognized, ["/Users/dev/proj/cache", "/no/such/path"], "先检查/未知原样退回")
@@ -70,14 +76,17 @@ final class McpCleanSupportTests: XCTestCase {
         let artifact = candidate(
             path: "/Users/dev/proj/node_modules",
             tier: .safe,
-            group: .projectArtifacts
+            group: .projectArtifacts,
+            // 不在近期活动的产物:这里只测在用那一层。
+            artifactNewestChangeEpoch: fixedNow - 30 * 86400
         )
         let result = McpCleanMatching.match(
             requestedPaths: ["/Users/dev/proj/node_modules"],
             candidates: [artifact],
             activityEntries: [
                 CleanActivityEntry(path: "/Users/dev/proj", reasons: [.terminal]),
-            ]
+            ],
+            now: fixedNow
         )
         XCTAssertTrue(result.matched.isEmpty)
         XCTAssertEqual(result.unrecognized, ["/Users/dev/proj/node_modules"])
@@ -88,7 +97,8 @@ final class McpCleanSupportTests: XCTestCase {
             candidates: [artifact],
             activityEntries: [
                 CleanActivityEntry(path: "/Users/dev/other", reasons: [.terminal]),
-            ]
+            ],
+            now: fixedNow
         )
         XCTAssertEqual(elsewhere.matched.map(\.path), ["/Users/dev/proj/node_modules"])
     }
@@ -98,7 +108,8 @@ final class McpCleanSupportTests: XCTestCase {
         let result = McpCleanMatching.match(
             requestedPaths: ["/Users/dev/proj/node_modules", "/Users/dev/proj/node_modules"],
             candidates: [safe],
-            activityEntries: []
+            activityEntries: [],
+            now: fixedNow
         )
         XCTAssertEqual(result.matched.count, 1)
         XCTAssertTrue(result.unrecognized.isEmpty)

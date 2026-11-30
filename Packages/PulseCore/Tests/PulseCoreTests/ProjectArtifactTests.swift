@@ -46,19 +46,22 @@ final class ProjectArtifactTests: XCTestCase {
 
     /// 匹配入口:`files` = 盘上存在的标记文件全集;nil = 一律视作存在(只测非标记口径的用例)。
     /// `extensions` = 各目录里文件的扩展名集合(按扩展名认的根标记用);默认空 = 这种标记不成立。
+    /// 内容检查的探测默认「盘上什么都没有」——这里只测名字与标记;内容检查在 `ArtifactContentCheckTests`。
     private func match(
         in trees: [SpaceNode],
         roots: [String],
         excludedPathPrefixes: [String] = [],
         files: Set<String>? = nil,
-        extensions: (String) -> Set<String> = { _ in [] }
+        extensions: (String) -> Set<String> = { _ in [] },
+        contentProbe: ArtifactContentProbes = .nothingOnDisk
     ) -> [JunkCandidate] {
         ProjectArtifactMatcher.artifacts(
             in: trees,
             roots: roots,
             excludedPathPrefixes: excludedPathPrefixes,
             fileExists: { path in files.map { $0.contains(path) } ?? true },
-            fileExtensions: extensions
+            fileExtensions: extensions,
+            contentProbe: contentProbe
         )
     }
 
@@ -303,6 +306,90 @@ final class ProjectArtifactTests: XCTestCase {
         XCTAssertEqual(target.tier, .safe)
     }
 
+    // MARK: p7-cleaner/11:对照对齐对象的产物清单补差(清单本身在 ProjectArtifactAlignmentLedgerTests)
+
+    /// 补进来的七种,手写真实工程的盘上事实,确认标记内容没写错。
+    func testAlignmentKindsMatchRealProjectLayouts() {
+        // 带标记的五种放在一个项目里;不设标记的两种另放一个项目,免得它们混进每一条断言。
+        let project = dir("proj", under: "/dev", children: [
+            dir(".nox", under: "/dev/proj", bytes: 10),
+            dir(".expo", under: "/dev/proj", bytes: 10),
+            dir(".terragrunt-cache", under: "/dev/proj", bytes: 10),
+            dir("src", under: "/dev/proj", children: [
+                dir("__pycache__", under: "/dev/proj/src", bytes: 10),
+            ]),
+            dir("android", under: "/dev/proj", children: [
+                dir("app", under: "/dev/proj/android", children: [
+                    dir(".cxx", under: "/dev/proj/android/app", bytes: 10),
+                ]),
+            ]),
+        ])
+        let markerless = dir("other", under: "/dev", children: [
+            dir("coverage", under: "/dev/other", bytes: 10),
+            dir("DerivedData", under: "/dev/other", bytes: 10),
+        ])
+        let root = dir("dev", under: "/", children: [project, markerless])
+        func hit(_ files: Set<String>, extensions: Set<String> = []) -> Set<String> {
+            Set(match(in: [root], roots: ["/dev"], files: files, extensions: { _ in extensions })
+                .filter { $0.path.hasPrefix("/dev/proj") }.map(\.ruleID))
+        }
+        // 什么工程文件都没有:proj 里一种都不认。
+        XCTAssertEqual(hit([]), [])
+        // 一个 nox 工程:只有 noxfile.py。
+        XCTAssertEqual(hit(["/dev/proj/noxfile.py"]), ["artifact.nox"])
+        // 一个 Python 源码目录:__pycache__ 紧挨着 .py 源文件。
+        XCTAssertEqual(hit([], extensions: ["py"]), ["artifact.pycache"])
+        // 一个 Expo 工程:app.json 在项目根。
+        XCTAssertEqual(hit(["/dev/proj/app.json"]), ["artifact.expo"])
+        // 一个 Terragrunt 模块目录。
+        XCTAssertEqual(hit(["/dev/proj/terragrunt.hcl"]), ["artifact.terragrunt-cache"])
+        // React Native:android/app/.cxx 紧挨着 android/app/build.gradle。
+        XCTAssertEqual(hit(["/dev/proj/android/app/build.gradle"]), ["artifact.rn-ndk-build"])
+        // 工程文件在上一级不算。
+        XCTAssertEqual(hit(["/dev/proj/android/build.gradle"]), [])
+        // 不设标记的两种:有没有工程文件都列。
+        let other = Set(match(in: [root], roots: ["/dev"]).filter { $0.path.hasPrefix("/dev/other") }.map(\.ruleID))
+        XCTAssertEqual(other, ["artifact.coverage", "artifact.xcode-derived-data"])
+    }
+
+    /// 补进来的七种里,重建要花真实时间的落「先检查」;目录名是普通词、没有工程文件能佐证的
+    /// (coverage、DerivedData)不设标记、恒「先检查」(与 build / dist 同款)。只有解释器下次导入
+    /// 就重建的 __pycache__ 与下次启动就重建的 .expo 进安全档。
+    func testAlignmentKindsSitInTheirTiers() {
+        let rules = Dictionary(uniqueKeysWithValues: ProjectArtifactRuleTable.builtin.map { ($0.id, $0) })
+        let checkFirst = [
+            "artifact.nox", "artifact.terragrunt-cache", "artifact.rn-ndk-build",
+            "artifact.coverage", "artifact.xcode-derived-data",
+        ]
+        for id in checkFirst {
+            XCTAssertEqual(rules[id]?.tier, .checkFirst, id)
+            XCTAssertFalse(rules[id]?.reinstall.isEmpty == true, "\(id):重建说明非空")
+        }
+        for id in ["artifact.coverage", "artifact.xcode-derived-data"] {
+            XCTAssertEqual(rules[id]?.markers.isEmpty, true, "\(id):目录名没法用工程文件佐证,不设标记")
+        }
+        for id in ["artifact.pycache", "artifact.expo"] {
+            XCTAssertEqual(rules[id]?.tier, .safe, id)
+            XCTAssertFalse(rules[id]?.markers.isEmpty == true, "\(id):安全档必须带标记")
+        }
+    }
+
+    /// `__pycache__` 的字节码是解释器写的,不是用户改的:与其它产物一样不计入项目年龄。
+    func testPycacheDoesNotRefreshProjectAge() {
+        let project = dir("proj", under: "/dev", children: [
+            dir("src", under: "/dev/proj", newest: 1_700_000_000 - 40 * 86400, children: [
+                dir("__pycache__", under: "/dev/proj/src", bytes: 10, newest: 1_700_300_000),
+            ]),
+        ])
+        let root = dir("dev", under: "/", children: [project])
+        var out = match(in: [root], roots: ["/dev"], extensions: { _ in ["py"] })
+        XCTAssertEqual(out.map(\.path), ["/dev/proj/src/__pycache__"])
+        XCTAssertEqual(out.first?.newestChangeEpoch, 1_700_000_000 - 40 * 86400, "年龄取源码的,不取字节码的")
+        // 盘上没有 .py 的目录里的同名文件夹不认(只有解释器会在源码旁边建它)。
+        out = match(in: [root], roots: ["/dev"])
+        XCTAssertTrue(out.isEmpty)
+    }
+
     // MARK: 分组与排序
 
     func testGroupsByProjectAndSortsBySize() {
@@ -478,7 +565,8 @@ final class ProjectArtifactTests: XCTestCase {
             fileExtensions: { directory in
                 listed.append(directory)
                 return ["sln"]
-            }
+            },
+            contentProbe: .nothingOnDisk
         )
         XCTAssertEqual(Set(out.map(\.path)), ["/dev/proj/bin", "/dev/proj/obj"])
         XCTAssertEqual(listed, ["/dev/proj"])

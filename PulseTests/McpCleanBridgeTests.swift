@@ -31,6 +31,11 @@ final class McpCleanBridgeTests: XCTestCase {
                 "code/old-app/node_modules": 8_000_000,
                 "code/old-app/src": 10,
                 "code/new-tool/node_modules": 1_500_000,
+            ],
+            // 产物自己的文件是旧的(不在近期活动,p7-cleaner/11):这批用例测的是在用与清理流程。
+            modifiedByDir: [
+                "code/old-app/node_modules": 1_700_000_000,
+                "code/new-tool/node_modules": 1_700_000_000,
             ]
         ))
         model.startScan(using: fake, roots: ["/Users/dev"])
@@ -121,6 +126,31 @@ final class McpCleanBridgeTests: XCTestCase {
         let response = await bridge.submit(paths: [oldAppPath])
         XCTAssertEqual(response.status, .timeout)
         XCTAssertEqual(model.cleanPhase, .idle, "超时撤单,确认单关掉")
+    }
+
+    /// 近 7 天有活动的项目产物:AI 经 MCP 既列不到、也点不动(p7-cleaner/11)——列清单与清理
+    /// 都走自动勾选资格那一个出处。点了的路径原样退回「没执行」,不静默丢弃、不弹确认单。
+    func testRecentArtifactIsLeftOutOfTheCleanableListAndCannotBeSubmitted() async {
+        let model = makeModel()
+        let recent = Date().timeIntervalSince1970 - 2 * 86400
+        let fake = FakeCleanDirectoryEnumerator(listings: CleanFixture.homeListings(
+            home: "/Users/dev",
+            directories: ["code/old-app/node_modules": 8_000_000],
+            modifiedByDir: ["code/old-app/node_modules": recent]
+        ))
+        model.startScan(using: fake, roots: ["/Users/dev"])
+        await waitUntil { !model.isScanning }
+        let bridge = makeBridge()
+        bridge.attachWindowModel(model)
+
+        let listed = await bridge.cleanableList()
+        XCTAssertEqual(listed.items.map(\.path), [], "近期的产物不进 AI 能点名的清单")
+        XCTAssertEqual(model.candidates.map(\.path), [oldAppPath], "清理页的清单里照列(档位不变),只是默认不勾")
+
+        let response = await bridge.submit(paths: [oldAppPath])
+        XCTAssertEqual(response.status, .emptySelection)
+        XCTAssertEqual(response.unrecognized, [oldAppPath], "原样退回")
+        XCTAssertEqual(model.cleanPhase, .idle, "不弹确认单")
     }
 
     // MARK: 系统级条目:管理员授权没下来(p7-cleaner/05)

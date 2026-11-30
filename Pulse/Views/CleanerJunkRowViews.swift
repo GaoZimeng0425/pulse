@@ -87,6 +87,9 @@ struct JunkRow: View {
                 JunkTitleLine(
                     title: candidate.title,
                     flags: candidate.flags,
+                    // 项目产物的近期活动小标(p7-cleaner/11):客观状态,灰;不是条目标志
+                    // (它随时间变、不落清理历史,却决定能不能自动勾)。
+                    note: candidate.artifactActivity(now: Date().timeIntervalSince1970).label,
                     fontSize: CleanerListMetrics.titleFontSize
                 )
                 // 副标一律显示路径:同名的 node_modules / build 只靠路径区分。档位说明
@@ -191,9 +194,12 @@ struct JunkFlagChips: View {
 
 /// 「标题 + 标志小标」一行(清单行、确认清单、清理历史三处同一实现):标题单行,
 /// 小标不被压缩——放不下时截标题,不截标志。名称与小签的间距 6 同智能体页名称后的行内小签。
+/// `note` 是名称后再挤的一枚客观状态小签(与标志同形同色,但不是标志):清单行用它标
+/// 项目产物的近期活动;确认清单与清理历史不传。
 struct JunkTitleLine: View {
     let title: String
     let flags: [JunkCandidateFlag]
+    var note: ArtifactActivityLabel?
     let fontSize: CGFloat
 
     var body: some View {
@@ -202,6 +208,9 @@ struct JunkTitleLine: View {
                 .font(.system(size: fontSize, weight: .medium))
                 .lineLimit(1)
             JunkFlagChips(flags: flags)
+            if let note {
+                ChipView(text: note.title, tint: Surface.inkTertiary, profile: .inline, help: note.help)
+            }
         }
     }
 }

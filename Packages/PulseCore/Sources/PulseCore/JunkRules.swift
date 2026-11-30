@@ -203,6 +203,9 @@ public enum JunkRuleTable {
     static let purgeAppExplanations = "purge-app (MIT) explanations.json"
     static let pulseCustom = "Pulse 自定"
     static let purgeAppArtifacts = "purge-app (MIT) ProjectArtifactCatalog.swift"
+    /// 对照对齐对象(Mole)的产物清单补的规则:它的许可是 GPL,只借「它认哪些目录、那是干什么的」
+    /// 这两项事实,规则是 Pulse 自己写的(p7-cleaner/11)。
+    static let alignmentReference = "Pulse 自定(对照对齐对象 Mole 的产物清单;GPL,只借目录名与用途)"
 
     /// 「重建要花真实时间」的门槛(票面 p7-cleaner/10:这类一律先检查;与项目产物规则表同一个口径):
     /// 重建的是**环境或编译结果**、而且上游或我们自己的说明里写着慢——Gradle / Maven / uv / sbt /
@@ -1249,6 +1252,10 @@ public struct JunkCandidate: Sendable, Identifiable, Equatable {
     /// 项目年龄(05:项目直属树内**非产物**文件的最后变动;全局缓存为 nil)。
     /// 界面换算成「N 天未动」;排序「按新旧」以它为准(nil 排最后)。
     public let newestChangeEpoch: Double?
+    /// 项目产物自己的目录里文件的最后变动(p7-cleaner/11;别的分组为 nil)。与项目年龄是两个口径:
+    /// 那个回答「这个项目多久没做了」,这个回答「这份产物最近有没有被写过」。只取扫描树里已有的
+    /// 时间信息(逐层目录的直属文件),不另外扫盘;读不到 = nil。
+    public let artifactNewestChangeEpoch: Double?
     /// 扫描时刻目录自身 mtime(p5-cleaner/03 删前复核快照,= 节点 `ownModifiedEpoch`)。
     /// nil = 扫描没拿到(旧版缓存 / 文件系统没给)→ 删除时按「缺少扫描快照」跳过。
     public let modifiedAtScan: Double?
@@ -1276,7 +1283,8 @@ public struct JunkCandidate: Sendable, Identifiable, Equatable {
         newestChangeEpoch: Double? = nil,
         modifiedAtScan: Double? = nil,
         accountingNote: String? = nil,
-        flags: [JunkCandidateFlag] = []
+        flags: [JunkCandidateFlag] = [],
+        artifactNewestChangeEpoch: Double? = nil
     ) {
         self.ruleID = ruleID
         self.group = group
@@ -1294,6 +1302,7 @@ public struct JunkCandidate: Sendable, Identifiable, Equatable {
         self.modifiedAtScan = modifiedAtScan
         self.accountingNote = accountingNote
         self.flags = JunkCandidateFlag.normalized(flags)
+        self.artifactNewestChangeEpoch = artifactNewestChangeEpoch
     }
 
     init(rule: JunkRule, node: SpaceNode, pattern: JunkPathPattern) {

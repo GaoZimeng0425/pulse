@@ -104,7 +104,7 @@ public struct McpCleanRunResponse: Codable, Sendable, Equatable {
         case busy
         /// 拉起主窗口失败(等待期内窗口没开)。
         case noWindow
-        /// 求交后没有任何可安全清理项(全在用/先检查档/不在清单)。
+        /// 求交后没有任何有自动勾选资格的项(先检查档/在用/近期活动的项目产物/不在清单)。
         case emptySelection
         /// 意外错误(message 为人话)。
         case appError
@@ -112,7 +112,7 @@ public struct McpCleanRunResponse: Codable, Sendable, Equatable {
 
     public let status: Status
     public let items: [McpCleanRunItem]
-    /// 请求里未执行(不在当前安全档清单,或属先检查/在用保护)的路径,原样退回。
+    /// 请求里未执行(不在当前安全档清单,或属先检查/在用保护/近期活动的项目产物)的路径,原样退回。
     public let unrecognized: [String]
     public let message: String?
 
@@ -142,9 +142,10 @@ public struct McpCleanRunItem: Codable, Sendable, Equatable {
 
 // MARK: - 求交(与界面组选同口径)
 
-/// 请求路径 ×「可安全清理 ∩ 非在用」求交(mcp-clean/01)。
-/// 「先检查」档与在用保护项的路径落进 unrecognized **原样退回**——AI 拿到的是
-/// 「哪些没执行」,不是静默丢弃;删除侧另有 plan 二次判定兜底,双层防线。
+/// 请求路径 × 自动勾选资格求交(mcp-clean/01):AI 能点名的只有界面上一键清理会自动勾的那些——
+/// 「可安全清理」且非在用、项目产物不在近期活动(p7-cleaner/11)。判据走 `CleanInUse.isSafeAutoSelectable`
+/// 这一个出处,不另写一遍。其余路径落进 unrecognized **原样退回**——AI 拿到的是「哪些没执行」,
+/// 不是静默丢弃;删除侧另有 plan 二次判定兜底,双层防线。
 public enum McpCleanMatching {
     public struct Result: Sendable, Equatable {
         public let matched: [JunkCandidate]
@@ -154,7 +155,8 @@ public enum McpCleanMatching {
     public static func match(
         requestedPaths: [String],
         candidates: [JunkCandidate],
-        activityEntries: [CleanActivityEntry]
+        activityEntries: [CleanActivityEntry],
+        now: TimeInterval
     ) -> Result {
         let byPath = Dictionary(
             candidates.map { ($0.path, $0) },
@@ -168,11 +170,7 @@ public enum McpCleanMatching {
             guard !seen.contains(path) else { continue }
             seen.insert(path)
             guard let candidate = byPath[path],
-                  candidate.tier == .safe,
-                  CleanInUse.reasons(
-                      protectingPath: CleanInUse.protectionPath(for: candidate),
-                      entries: activityEntries
-                  ) == nil
+                  CleanInUse.isSafeAutoSelectable(candidate, entries: activityEntries, now: now)
             else {
                 unrecognized.append(raw)
                 continue
@@ -190,7 +188,7 @@ public enum McpCleanText {
     /// list_cleanable 输出。
     public static func cleanableList(_ response: McpCleanableListResponse, now: Date = Date()) -> String {
         guard !response.items.isEmpty else {
-            return "当前没有「可安全清理」的项——未扫描、已清完,或全部处于在用保护。"
+            return "当前没有「可安全清理」的项——未扫描、已清完,或全部处于在用保护、\(CleanInUse.recentActivityTitle)。"
                 + "先在 Pulse app 的「可清理」页点「扫描整台 Mac」。"
         }
         let total = response.items.reduce(Int64(0)) { $0 + $1.bytes }
@@ -204,7 +202,10 @@ public enum McpCleanText {
                     + " · \(PulseFormat.memory(UInt64(max(0, item.bytes)))) · \(item.idleText)"
             )
         }
-        lines.append("只含「可安全清理」且此刻不在用的项;「先检查」档与在用保护项不在此清单,须在 Pulse app 里亲手勾选。")
+        lines
+            .append(
+                "只含「可安全清理」、此刻不在用、也不在\(CleanInUse.recentActivityTitle)里的项;「先检查」档、在用保护项与\(CleanInUse.recentActivityTitle)的项目产物不在此清单,须在 Pulse app 里亲手勾选。"
+            )
         return lines.joined(separator: "\n")
     }
 
@@ -227,12 +228,12 @@ public enum McpCleanText {
         case .noWindow:
             lines = ["没能拉起 Pulse 主窗口(60 秒内没开窗),已撤单——请打开 Pulse 后重试。"]
         case .emptySelection:
-            lines = ["请求的路径没有可安全清理项(不在当前清单,或属「先检查」档/在用保护)。"]
+            lines = ["请求的路径没有可安全清理项(不在当前清单,或属「先检查」档、在用保护、\(CleanInUse.recentActivityTitle)的项目产物)。"]
         case .appError:
             lines = ["清理请求失败:\(response.message ?? "未知错误")"]
         }
         if !response.unrecognized.isEmpty {
-            lines.append("未执行(不在安全档清单或在用保护):")
+            lines.append("未执行(不在安全档清单、在用保护,或是\(CleanInUse.recentActivityTitle)的项目产物):")
             lines.append(response.unrecognized.map { "- \($0)" }.joined(separator: "\n"))
         }
         return lines.joined(separator: "\n")

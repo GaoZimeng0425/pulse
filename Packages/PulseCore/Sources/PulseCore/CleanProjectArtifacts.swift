@@ -5,13 +5,17 @@ import Foundation
 //
 // 与全局工具缓存(04,JunkRules.swift)同一条安全边界线上的第二个规则域:
 // 用户配置的**清理扫描根**(独立于归组的项目根,两套配置解耦——用户拍板)之下,
-// 项目 = 扫描根的直接子目录(扫描根本身也算一个项目:只认它的直接产物);
-// 产物 = 项目子树内**目录名全等**命中规则的目录,嵌套产物(monorepo 子包的
-// node_modules)不重复列——外层产物的字节数已经含着它。
+// 项目 = 扫描根的直接子目录(扫描根本身也算一个项目:只认它的直接产物)——这只说扫描怎么走;
+// 清单上按谁归组、项目年龄按谁算,另取产物**直接父目录**那一层(cleaner-junk-card-fixes/02),
+// 下文与近期活动里的「所在项目」指的都是后者;
+// 产物 = 项目子树内**目录名全等**命中规则的目录;产物**里面**再有的产物(依赖包自带的
+// 构建目录这类)不重复列——外层产物的字节数已经含着它。monorepo 子包的 node_modules 不在
+// 外层产物里面,照常单独列。
 //
 // 规则表(p7-cleaner/10 自 purge-app 的 `ProjectArtifactCatalog` 全量搬运;MIT,可移植):上游
-// 一张表 47 行,这边 38 条——同名的几行(target、_build、.gradle、Pods、build)合成一条,标记取
-// 并集。每条带四样东西,都是上游的形状:
+// 一张表 47 行,合成 37 条——同名的几行(target、_build、.gradle、Pods、build)合成一条,标记取
+// 并集。另有 Pulse 自定的 `dist`(上游没有),与对照对齐对象的产物清单补的七种(p7-cleaner/11;
+// 对齐对象是 GPL,只借目录名与用途),共 45 条。每条带四样东西,都是上游的形状:
 //   · 根标记(`markers`):旁边的工程文件证明「这真是构建产物」。上游相对项目根写,这里相对
 //     产物所在的目录写。上游带子目录的产物里,`ios/Pods`、`android/.gradle` 的工程文件就在产物
 //     旁边(同级文件);只有 sbt 的 `project/target` 的工程文件在再上一级(`parentSibling`)。没有
@@ -593,11 +597,104 @@ public enum ProjectArtifactRuleTable {
             source: JunkRuleTable.purgeAppArtifacts,
             symbolName: "hammer"
         ),
+
+        // 对照对齐对象的产物清单补差(p7-cleaner/11):上游 purge-app 的表里没有下面七种。
+        // 它那边不分档,这里按上面的门槛归档;逐种的正查与反查在 `ProjectArtifactAlignmentLedgerTests`。
+        ProjectArtifactRule(
+            id: "artifact.nox",
+            directoryName: ".nox",
+            tier: .checkFirst,
+            rationale: "nox 为跑测试搭的一次性 Python 环境",
+            reinstall: "运行 nox(重新下载依赖,较慢)",
+            markers: [.sibling("noxfile.py")],
+            source: JunkRuleTable.alignmentReference,
+            symbolName: "cube"
+        ),
+
+        // 嵌在 venv / node_modules 这类产物里面的字节码不单独成行(外层的字节数已经含着它)。
+        ProjectArtifactRule(
+            id: "artifact.pycache",
+            directoryName: "__pycache__",
+            tier: .safe,
+            rationale: "Python 解释器为旁边的源码生成的字节码缓存",
+            reinstall: "下次导入时自动重建",
+            markers: [.siblingExtension("py")],
+            source: JunkRuleTable.alignmentReference,
+            symbolName: "hammer"
+        ),
+
+        ProjectArtifactRule(
+            id: "artifact.expo",
+            directoryName: ".expo",
+            tier: .safe,
+            rationale: "Expo 给这个项目记的本地开发状态(上次连的设备、开发服务器的设置)",
+            reinstall: "下次运行 npx expo start 时重建",
+            markers: [
+                .sibling("app.json"),
+                .sibling("app.config.js"),
+                .sibling("app.config.ts"),
+                .sibling("app.config.mjs"),
+                .sibling("expo.json"),
+            ],
+            source: JunkRuleTable.alignmentReference,
+            symbolName: "hammer"
+        ),
+
+        ProjectArtifactRule(
+            id: "artifact.terragrunt-cache",
+            directoryName: ".terragrunt-cache",
+            tier: .checkFirst,
+            rationale: "Terragrunt 为这个模块下载的 Terraform 模块与提供者",
+            reinstall: "运行 terragrunt init(需要联网重新下载)",
+            markers: [.sibling("terragrunt.hcl")],
+            source: JunkRuleTable.alignmentReference,
+            symbolName: "shippingbox"
+        ),
+
+        ProjectArtifactRule(
+            id: "artifact.rn-ndk-build",
+            directoryName: ".cxx",
+            tier: .checkFirst,
+            rationale: "React Native 的安卓工程用 NDK 编译出的中间文件",
+            reinstall: "下次构建安卓包时重新编译(较慢)",
+            markers: [
+                .sibling("build.gradle"),
+                .sibling("build.gradle.kts"),
+            ],
+            source: JunkRuleTable.alignmentReference,
+            symbolName: "hammer"
+        ),
+
+        // 目录名是普通英文词:没有工程文件能证明它是产物,不设标记、恒「先检查」(与 build / dist 同款)。
+        ProjectArtifactRule(
+            id: "artifact.coverage",
+            directoryName: "coverage",
+            tier: .checkFirst,
+            rationale: "测试跑完生成的覆盖率报告;coverage 也是个普通的英文词,个别项目拿它当源码目录名,先检查",
+            reinstall: "重新跑测试并打开覆盖率统计",
+            markers: [],
+            source: JunkRuleTable.alignmentReference,
+            symbolName: "hammer"
+        ),
+
+        // 工程把 DerivedData 放进自己目录的那种配置(用户目录下的是开发工具缓存,不归这里)。
+        // Xcode 的工程文件(.xcodeproj / .xcworkspace)是目录,按扩展名认的标记只认普通文件,所以不设标记。
+        ProjectArtifactRule(
+            id: "artifact.xcode-derived-data",
+            directoryName: "DerivedData",
+            tier: .checkFirst,
+            rationale: "Xcode 为这个工程生成的编译产物与索引;大工程重新编译可能要很久",
+            reinstall: "用 Xcode 打开工程或 xcodebuild 重新编译(大工程很久)",
+            markers: [],
+            source: JunkRuleTable.alignmentReference,
+            symbolName: "hammer"
+        ),
     ]
 }
 
 /// 项目产物匹配器:跑在扫描树上(与 04 同一棵树,不二次扫盘)。匹配是纯值:盘上事实一律经闭包注入;
-/// 只有末尾那个生产用的目录清单探测自己列目录。
+/// 只有末尾那个生产用的目录清单探测自己列目录。名字与拒绝条件都对上之后,还要过一道内容检查
+/// (`ArtifactContentCheck`,p7-cleaner/11):三类拒绝命中不列,查不完落「先检查」。
 public enum ProjectArtifactMatcher {
     /// - Parameters:
     ///   - trees: 扫描产出(`SpaceScanResult.trees`)。
@@ -606,6 +703,8 @@ public enum ProjectArtifactMatcher {
     ///   - fileExists: 根标记与拒绝条件的探测(Live 传 FileManager;只对目录名已命中的少数目录调用)。
     ///   - fileExtensions: 按扩展名认的根标记要的目录清单(某目录的直接子项里文件扩展名的集合)。
     ///     只在规则带 `siblingExtension` 标记时才调用;默认空集 = 这种标记永不成立(不传就不认)。
+    ///   - contentProbe: 内容检查要的盘上事实(p7-cleaner/11;生产传 `.live`)。默认「一律读不了」=
+    ///     所有产物落「先检查」(不传就不担保)。
     /// - Returns: 每个产物一个候选(按项目分组语义由 `projectName` 携带),
     ///   组内大到小;`newestChangeEpoch` = 项目年龄(不是产物自身的)。
     public static func artifacts(
@@ -614,7 +713,8 @@ public enum ProjectArtifactMatcher {
         rules: [ProjectArtifactRule] = ProjectArtifactRuleTable.builtin,
         excludedPathPrefixes: [String] = [],
         fileExists: (String) -> Bool,
-        fileExtensions: (String) -> Set<String> = { _ in [] }
+        fileExtensions: (String) -> Set<String> = { _ in [] },
+        contentProbe: ArtifactContentProbes = .unavailable
     ) -> [JunkCandidate] {
         let rulesByName = Dictionary(uniqueKeysWithValues: rules.map { ($0.directoryName, $0) })
         var out: [JunkCandidate] = []
@@ -629,6 +729,8 @@ public enum ProjectArtifactMatcher {
             listedExtensions[directory] = value
             return value
         }
+        // 内容检查跨扫描根共用:同一个仓库的索引只读一次。
+        var content = ArtifactContentCheck(trees: trees, probe: contentProbe)
 
         for root in roots {
             let rootPath = PathNormalization.normalize(root)
@@ -640,8 +742,10 @@ public enum ProjectArtifactMatcher {
                 ofDirectChildrenOf: rootNode,
                 rulesByName: rulesByName,
                 excluded: excludedPathPrefixes,
+                scanRoot: rootNode.path,
                 fileExists: fileExists,
                 fileExtensions: extensionsOf,
+                content: &content,
                 into: &out
             )
 
@@ -653,8 +757,10 @@ public enum ProjectArtifactMatcher {
                         ofDirectChildrenOf: node,
                         rulesByName: rulesByName,
                         excluded: excludedPathPrefixes,
+                        scanRoot: rootNode.path,
                         fileExists: fileExists,
                         fileExtensions: extensionsOf,
+                        content: &content,
                         into: &out
                     )
                     for child in node.children
@@ -671,7 +777,8 @@ public enum ProjectArtifactMatcher {
     }
 
     /// 一个目录的直接子项里命中规则的 → 候选;零字节非部分不列(与 04 同款噪音纪律)。
-    /// 命中 = 目录名对上 + 根标记成立(或不要求)+ 拒绝条件一个都不成立。
+    /// 命中 = 目录名对上 + 根标记成立(或不要求)+ 拒绝条件一个都不成立 + 内容检查没被拒。
+    /// 内容检查没查完的:「可安全清理」的降为「先检查」,说明后面加半句原因;本来是「先检查」的原样。
     ///
     /// projectName 携带产物**直接父目录的完整路径**(cleaner-junk-card-fixes/02):
     /// 完整路径键两头都对——同一路径必同卡,不同路径(哪怕末段同名,如两个仓库
@@ -682,8 +789,10 @@ public enum ProjectArtifactMatcher {
         ofDirectChildrenOf node: SpaceNode,
         rulesByName: [String: ProjectArtifactRule],
         excluded: [String],
+        scanRoot: String,
         fileExists: (String) -> Bool,
         fileExtensions: (String) -> Set<String>,
+        content: inout ArtifactContentCheck,
         into out: inout [JunkCandidate]
     ) {
         for child in node.children where child.kind == .directory {
@@ -694,21 +803,34 @@ public enum ProjectArtifactMatcher {
                   }) || rule.markers.isEmpty,
                   !rule.refuseWhenPresent.contains(where: { fileExists(child.path + "/" + $0) })
             else { continue }
+            let verdict = content.verdict(for: child, scanRoot: scanRoot)
+            if case .refused = verdict {
+                continue
+            }
+            let demoted: ArtifactContentGap? = if case let .unverifiable(gap) = verdict,
+                                                  rule.tier == .safe {
+                gap
+            } else {
+                nil
+            }
             out.append(JunkCandidate(
                 ruleID: rule.id,
                 group: .projectArtifacts,
                 title: rule.directoryName,
                 path: child.path,
-                tier: rule.tier,
+                tier: demoted == nil ? rule.tier : .checkFirst,
                 bytes: child.accountedBytes,
                 fileCount: child.fileCount,
                 isPartial: child.isPartial,
                 allReclaimableAccounting: child.allReclaimableAccounting,
-                rationale: rule.displayedRationale,
+                rationale: demoted.map { rule.displayedRationale + "(\($0.note))" } ?? rule.displayedRationale,
                 symbolName: rule.symbolName,
                 projectName: node.path,
                 newestChangeEpoch: projectAge(of: node, rulesByName: rulesByName),
-                modifiedAtScan: child.ownModifiedEpoch
+                modifiedAtScan: child.ownModifiedEpoch,
+                // 产物自己的最新变动(p7-cleaner/11 的近期活动):沿扫描树逐层取产物子树里
+                // 文件的 mtime——与项目年龄正相反,那边一点都不要产物里的。
+                artifactNewestChangeEpoch: OrphanLeftoverDetector.subtreeNewestChangeEpoch(of: child)
             ))
         }
     }

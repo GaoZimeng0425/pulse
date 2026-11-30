@@ -395,8 +395,8 @@ Pulse 是 macOS 26+ 菜单栏系统监控 app,三个展示面:
   定宽不换形,挤在名称后面)。
 - 语义色由调用方给:正常 `{colors.state-positive}`、危险 `{colors.state-negative}`、
   「先检查」`{colors.state-caution}`、值得留意 `{colors.state-warning}`、页强调色。
-- **客观状态用灰**:在用保护、已退出、无权限、安装来源徽标、放电中,这些不是警示,
-  一律 `{colors.ink-tertiary}`。
+- **客观状态用灰**:在用保护、近 7 天有活动、已退出、无权限、安装来源徽标、放电中,这些
+  不是警示,一律 `{colors.ink-tertiary}`。
 - 安全档是芯片的一种固定用法:可安全清理 = 正面色,先检查 = `{colors.state-caution}`;
   它映射的是删除的安全语义,不是负载警示。
 - 高负载的警示(组 CPU 超过一个核)不在行里挂文字芯片:该行数值染负面色 + 名称后一枚

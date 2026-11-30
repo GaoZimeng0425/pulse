@@ -139,8 +139,10 @@ struct JunkListCard: View {
     private var groupsBody: some View {
         let filter = groupFilter.wrappedValue
         let byGroup = Dictionary(grouping: displayedCandidates, by: \.group)
-        // 活动条目每次渲染现查一次(判定永不缓存),行级原因复用同一份。
+        // 活动条目每次渲染现查一次(判定永不缓存),行级原因复用同一份;「现在」同理
+        // (项目产物的近期活动随时间变,p7-cleaner/11)。
         let activity = model.currentActivityEntries()
+        let now = Date().timeIntervalSince1970
         // 条目区两种形态并存:工具缓存这类组 = 每个条目一张独立小卡;按所有者聚合的组
         // (项目产物 / 卸载残留)= 项目大卡装卡内裸行子项(见 groupRows)。
         return LazyVStack(alignment: .leading, spacing: 18) {
@@ -148,17 +150,17 @@ struct JunkListCard: View {
                 // 下钻态:「‹ 总览」返回行顶替组头(标题 / 合计 / 全选安全项并入返回行,
                 // 不再另画组头)+ 该品类条目;排序沿用该组既有偏好。
                 let items = (byGroup[filter] ?? []).sortedForDisplay(by: sortMode(for: filter))
-                // 组选资格单出处(CleanInUse.isSafeAutoSelectable):先检查、在用项不参与。
-                let safeItems = items.filter { CleanInUse.isSafeAutoSelectable($0, entries: activity) }
+                // 组选资格单出处(CleanInUse.isSafeAutoSelectable):先检查、在用项、近期的项目产物不参与。
+                let safeItems = items.filter { CleanInUse.isSafeAutoSelectable($0, entries: activity, now: now) }
                 VStack(alignment: .leading, spacing: 4) {
                     drillBackRow(group: filter, items: items, safeItems: safeItems)
-                    groupRows(for: filter, items: items, activity: activity)
+                    groupRows(for: filter, items: items, activity: activity, now: now)
                 }
             } else {
                 ForEach(JunkGroup.allCases.filter { byGroup[$0] != nil }, id: \.self) { group in
                     let items = (byGroup[group] ?? []).sortedForDisplay(by: sortMode(for: group))
-                    // 组选口径同下钻分支:只吃 safe 非在用,组里没有可勾项就不出按钮。
-                    let safeItems = items.filter { CleanInUse.isSafeAutoSelectable($0, entries: activity) }
+                    // 组选口径同下钻分支:只吃有自动勾选资格的,组里没有可勾项就不出按钮。
+                    let safeItems = items.filter { CleanInUse.isSafeAutoSelectable($0, entries: activity, now: now) }
                     VStack(alignment: .leading, spacing: 4) {
                         groupHeader(group, items: items, safeItems: safeItems)
                             .id(group)
@@ -166,7 +168,7 @@ struct JunkListCard: View {
                                 // 轻桥定位高亮(p4-uninstaller/05):跳转落地闪一下,1.5s 自灭。
                                 flashGroup == group ? accent.opacity(0.12) : Color.clear
                             )
-                        groupRows(for: group, items: items, activity: activity)
+                        groupRows(for: group, items: items, activity: activity, now: now)
                     }
                 }
                 if byGroup[.projectArtifacts] == nil {
@@ -184,7 +186,8 @@ struct JunkListCard: View {
     @ViewBuilder private func groupRows(
         for group: JunkGroup,
         items: [JunkCandidate],
-        activity: [CleanActivityEntry]
+        activity: [CleanActivityEntry],
+        now: TimeInterval
     ) -> some View {
         if group.groupsByOwner {
             // 按所有者分子组(同 projectName 聚合;项目产物 = 项目,卸载残留 =
@@ -195,7 +198,7 @@ struct JunkListCard: View {
                 let nonInUse = projectGroup.items
                     .filter { model.inUseReasons(for: $0, entries: activity) == nil }
                 let autoSelectable = projectGroup.items
-                    .filter { CleanInUse.isSafeAutoSelectable($0, entries: activity) }
+                    .filter { CleanInUse.isSafeAutoSelectable($0, entries: activity, now: now) }
                 let allInUse = !projectGroup.items.isEmpty && nonInUse.isEmpty
                 // 收起态按「组/键」记:项目名与 bundle id 同名也不串。
                 let cardKey = group.rawValue + "/" + projectGroup.projectName
@@ -280,7 +283,7 @@ struct JunkListCard: View {
                 .buttonStyle(.borderless)
                 .foregroundStyle(.secondary)
                 .disabled(isBusy)
-                .help("只勾「可安全清理」且不在用的项;「先检查」与在用保护项永远要你亲手勾")
+                .help(selectSafeHelp)
             }
         }
         .padding(.horizontal, CleanerListMetrics.rowInset)
@@ -305,6 +308,11 @@ struct JunkListCard: View {
             .foregroundStyle(.tertiary)
             .padding(.top, 6)
             .padding(.horizontal, CleanerListMetrics.rowInset)
+    }
+
+    /// 「全选安全项」的悬停说明(下钻返回行与组头各有一枚同样的按钮)。
+    private var selectSafeHelp: String {
+        "只勾「可安全清理」、不在用、也不在\(CleanInUse.recentActivityTitle)里的项;「先检查」、在用保护、\(CleanInUse.recentActivityTitle)或改动时间未知的项目产物永远要你亲手勾"
     }
 
     /// 组排序(08 起各组独立;读写走模型的穷举 switch,新组必须表态)。
@@ -338,7 +346,7 @@ struct JunkListCard: View {
                 .buttonStyle(.borderless)
                 .foregroundStyle(.secondary)
                 .disabled(isBusy)
-                .help("只勾「可安全清理」且不在用的项;「先检查」与在用保护项永远要你亲手勾")
+                .help(selectSafeHelp)
             }
             // 大小 ⇄ 新旧:新旧 = 最久未动在前、年龄未知排最后(口径在 JunkSortOrder)。
             // 自然宽(fixedSize)——定宽会把文字挤成竖排。
@@ -382,9 +390,17 @@ struct JunkListCard: View {
         let checkState: CleanerCheckBox.CheckState = stateItems.isEmpty || selectedCount == 0
             ? .off
             : (selectedCount == stateItems.count ? .on : .mixed)
-        // 文案名词随组(项目产物 = 项目 / 产物;卸载残留 = 应用 / 残留)。
-        let owner = group == .uninstallLeftovers ? "应用" : "项目"
-        let item = group == .uninstallLeftovers ? "残留" : "产物"
+        // 文案名词随组(项目产物 = 项目 / 产物;卸载残留 = 应用 / 残留)。这张卡两个分组共用。
+        let isUninstallLeftovers = group == .uninstallLeftovers
+        let owner = isUninstallLeftovers ? "应用" : "项目"
+        let item = isUninstallLeftovers ? "残留" : "产物"
+        // 悬停说明按分组分:项目产物有「近期活动」这一层(改不了自动勾),卸载残留没有。
+        let idleHelp = isUninstallLeftovers
+            ? "本\(owner)没有「可安全清理」\(item)——「先检查」项不进自动勾选,逐个手勾(手动勾选后这里会如实显示)"
+            : "本\(owner)的\(item)都进不了自动勾选——「先检查」的,或\(CleanInUse.recentActivityTitle)的、改动时间未知的,都须逐个手勾(手动勾选后这里会如实显示)"
+        let groupHelp = isUninstallLeftovers
+            ? "全选/全清本\(owner)「可安全清理」\(item);「先检查」项不进自动勾选,须逐个手勾(手勾后父级如实显示)"
+            : "全选/全清本\(owner)里能自动勾的\(item);「先检查」与\(CleanInUse.recentActivityTitle)、改动时间未知的\(item)不进自动勾选,须逐个手勾(手勾后父级如实显示)"
         return VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 8) {
                 if allInUse {
@@ -401,9 +417,7 @@ struct JunkListCard: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(isBusy || autoSelectable.isEmpty)
-                    .help(autoSelectable.isEmpty
-                        ? "本\(owner)没有「可安全清理」\(item)——「先检查」项不进自动勾选,逐个手勾(手动勾选后这里会如实显示)"
-                        : "全选/全清本\(owner)「可安全清理」\(item);「先检查」项不进自动勾选,须逐个手勾(手勾后父级如实显示)")
+                    .help(autoSelectable.isEmpty ? idleHelp : groupHelp)
                 }
                 // 收展点击区 = 标题/元信息/箭头这一块(cleaner-junk-card-fixes/01:
                 // 整行手势会劫持框上的点击——点框变成收展,勾选框必须独立响应)。
@@ -411,7 +425,7 @@ struct JunkListCard: View {
                     // 卸载残留:显示名 = bundle id 尾段(spec §11),全 id 进 meta 区分同尾段的 app。
                     // 项目产物:显示名 = 父目录完整路径的末段,全路径进 meta 区分同名目录
                     // (cleaner-junk-card-fixes/02)。
-                    Text(group == .uninstallLeftovers
+                    Text(isUninstallLeftovers
                         ? OrphanLeftoverDetector.displayName(ofBundleID: projectGroup.projectName)
                         : (projectGroup.projectName as NSString).lastPathComponent)
                         .font(.system(size: 14.5, weight: .bold))
