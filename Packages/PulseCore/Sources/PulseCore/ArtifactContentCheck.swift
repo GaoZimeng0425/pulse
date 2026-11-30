@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 // MARK: - 项目产物的内容检查(p7-cleaner/11):三类拒绝 + 条目数上限
@@ -129,7 +130,7 @@ public struct ArtifactContentProbes: Sendable {
     /// 生产实现。
     public static let live = ArtifactContentProbes(
         enclosingRepository: { GitDirectoryLocator.lookup(in: $0) },
-        filePrefix: { FilePrefixReader.read($0, limit: $1) },
+        filePrefix: { BoundedFileReader.read($0, limit: $1) },
         childNames: { try? FileManager.default.contentsOfDirectory(atPath: $0) }
     )
 }
@@ -386,11 +387,10 @@ enum GitDirectoryLocator {
         default:
             return .unreadable // 符号链接、管道、套接字……都不碰
         }
-        // 链接式 worktree / 子模块:.git 是个文件,一行「gitdir: <路径>」。先看大小再读。
-        // 认定是普通文件之后才读:管道会让打开卡住,这里碰不上。
+        // 链接式 worktree / 子模块:.git 是个文件,一行「gitdir: <路径>」。上面那次看只是粗筛;
+        // 真正读的时候由 `BoundedFileReader` 对着已经打开的那份再核一遍,中间被换了也不怕。
         guard
-            let size = attributes[.size] as? NSNumber, size.intValue <= maximumRedirectBytes,
-            let data = try? Data(contentsOf: URL(fileURLWithPath: dotGit)),
+            let data = BoundedFileReader.read(dotGit, limit: maximumRedirectBytes),
             data.count <= maximumRedirectBytes,
             let text = String(bytes: data, encoding: .utf8),
             text.split(whereSeparator: \.isNewline).count == 1,
@@ -416,11 +416,34 @@ enum GitDirectoryLocator {
     }
 }
 
-enum FilePrefixReader {
-    /// 一个文件的前 `limit + 1` 个字节;读不了 = nil。
+/// 有界读:一个文件的前 `limit + 1` 个字节(多读的一个让调用方发现超出)。打开时**不跟符号链接、
+/// 不阻塞**,打开后对着**已经打开的那份**核对是普通文件——先查类型再打开,中间可以被换成链接、
+/// 管道或大文件;管道会让「打开来读」卡到有写入方为止。读不了、不是普通文件 = nil。
+enum BoundedFileReader {
+    private static let chunkBytes = 64 << 10
+
     static func read(_ path: String, limit: Int) -> Data? {
-        guard let handle = FileHandle(forReadingAtPath: path) else { return nil }
-        defer { try? handle.close() }
-        return try? handle.read(upToCount: limit + 1)
+        guard limit >= 0 else { return nil }
+        let descriptor = open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        guard descriptor >= 0 else { return nil }
+        defer { close(descriptor) }
+        var info = stat()
+        guard fstat(descriptor, &info) == 0, info.st_mode & S_IFMT == S_IFREG else { return nil }
+        var data = Data()
+        var buffer = [UInt8](repeating: 0, count: min(chunkBytes, limit + 1))
+        while data.count <= limit {
+            let received = buffer.withUnsafeMutableBytes { raw in Darwin.read(descriptor, raw.baseAddress, raw.count) }
+            if received < 0 {
+                if errno == EINTR {
+                    continue
+                }
+                return nil
+            }
+            if received == 0 {
+                break
+            } // 读到了头
+            data.append(contentsOf: buffer[..<received])
+        }
+        return data
     }
 }

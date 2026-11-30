@@ -519,6 +519,17 @@ final class ArtifactContentCheckTests: XCTestCase {
         XCTAssertEqual(probe.filePrefix(file.path, 4), Data(repeating: 7, count: 5), "多读一个字节,调用方凭它发现超出")
         XCTAssertEqual(probe.filePrefix(file.path, 100), Data(repeating: 7, count: 10), "不够上限就给全部")
         XCTAssertNil(probe.filePrefix(directory.appendingPathComponent("missing").path, 4))
+
+        // 不跟符号链接:指向真文件的链接也不读(要读的是哪一份,由调用方按扫描树定)。
+        try FileManager.default.createSymbolicLink(
+            atPath: directory.appendingPathComponent("alias").path,
+            withDestinationPath: file.path
+        )
+        XCTAssertNil(probe.filePrefix(directory.appendingPathComponent("alias").path, 4), "符号链接不跟")
+
+        // 管道不读也不卡:打开之后核对不是普通文件,直接给 nil(不会等到有写入方为止)。
+        XCTAssertEqual(mkfifo(directory.appendingPathComponent("pipe").path, 0o600), 0)
+        XCTAssertNil(probe.filePrefix(directory.appendingPathComponent("pipe").path, 4), "管道")
     }
 
     func testLiveChildNamesListWhatIsThereWithoutFollowingLinks() throws {

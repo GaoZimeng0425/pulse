@@ -155,7 +155,7 @@ final class GitIndexFileTests: XCTestCase {
     func testRefusesACorruptedChecksum() {
         let good = Fixture.tracking(["a.txt", "b.txt"])
         XCTAssertEqual(GitIndexFile.trackedPaths(in: good), .tracked(["a.txt", "b.txt"]), "自检:没坏的读得出")
-        // 第一条路径的首字母 a → b。
+        // 第一条路径的首字母 a 的末位翻一位。
         var flippedPath = good
         flippedPath[12 + 62] ^= 0x01
         assertUnreadable(flippedPath, "路径里翻了一位")
@@ -215,9 +215,11 @@ final class GitIndexFileTests: XCTestCase {
 
     func testReadsWhatRealGitWrites() throws {
         let git = try Self.realGitExecutable()
-        for version in [2, 4] {
+        // (索引版本, 仓库的哈希格式)。SHA-256 仓库(初始化时 --object-format=sha256)的索引尾部校验是
+        // 32 字节、条目里的对象编号也是 32 字节——两种形状都要读得出。
+        for (version, hashFormat) in [(2, "sha1"), (4, "sha1"), (2, "sha256"), (4, "sha256")] {
             let directory = FileManager.default.temporaryDirectory
-                .appendingPathComponent("pulse-index-\(version)-\(UUID().uuidString)", isDirectory: true)
+                .appendingPathComponent("pulse-index-\(version)-\(hashFormat)-\(UUID().uuidString)", isDirectory: true)
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
             addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
             for folder in ["src/深/nested", "dist", "src/shared"] {
@@ -229,11 +231,13 @@ final class GitIndexFileTests: XCTestCase {
             for file in ["a.txt", "src/b.txt", "src/c.txt", "src/深/nested/c.txt", "package.json", "dist/out.js"] {
                 try Data("x".utf8).write(to: directory.appendingPathComponent(file))
             }
-            try Self.run(git, ["init", "-q"], in: directory)
+            try Self.run(git, ["init", "-q", "--object-format=\(hashFormat)"], in: directory)
             try Self.run(git, ["add", "-A"], in: directory)
             if version == 4 {
                 try Self.run(git, ["update-index", "--index-version", "4"], in: directory)
             }
+            // 提交一次:索引里会多出 TREE 扩展块——校验和与「跳过扩展块」都要把它算进去。
+            try Self.run(git, ["commit", "-q", "-m", "x"], in: directory)
 
             let data = try Data(contentsOf: directory.appendingPathComponent(".git/index"))
             XCTAssertEqual(data.prefix(4), Data("DIRC".utf8))
@@ -250,7 +254,7 @@ final class GitIndexFileTests: XCTestCase {
             XCTAssertEqual(expected, [
                 "a.txt", "dist/out.js", "package.json", "src/b.txt", "src/c.txt", "src/深/nested/c.txt",
             ])
-            XCTAssertEqual(GitIndexFile.trackedPaths(in: data), .tracked(expected), "索引版本 \(version)")
+            XCTAssertEqual(GitIndexFile.trackedPaths(in: data), .tracked(expected), "索引版本 \(version),\(hashFormat) 仓库")
         }
     }
 }
