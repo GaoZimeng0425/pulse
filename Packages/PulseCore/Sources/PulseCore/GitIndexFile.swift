@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 // MARK: - git 索引文件(p7-cleaner/11):仓库跟踪着哪些路径
@@ -15,7 +16,8 @@ import Foundation
 //     再是公共前缀之后的那一节(全名长度记在 flags 里;长度位到顶 0xFFF 的不认识),最后一个 NUL,
 //     不补齐。这个形状是对着真 git 写出的字节核过的,别凭印象改。
 //   · 条目后面的扩展块按登记的大小跳过;「link」= 拆分索引,条目分散在别的文件里,不读。
-//   · 尾部的校验和不验:这里只读不写,文件坏没坏由 git 自己管;只要求它占够 20 字节。
+//   · 尾部的校验和(前文全部字节的 SHA-1)要验:坏掉的索引(写到一半、盘出错)照样可能解析得通,
+//     只是少了一条被跟踪的路径——读出来就成了「没被跟踪」。校验不过整份报读不了。
 
 /// git 索引文件(`.git/index`)的读法。
 enum GitIndexFile {
@@ -41,9 +43,14 @@ enum GitIndexFile {
     }
 
     private static func parse(_ bytes: [UInt8]) throws -> [String] {
+        // 先验校验和(前文全部字节的 SHA-1):12 字节的头 + 至少 20 字节的尾部。
+        guard bytes.count >= 32 else { throw IndexError(message: "索引文件不完整") }
+        let checksum: [UInt8] = Array(bytes[(bytes.count - 20)...])
+        let computed = Insecure.SHA1.hash(data: Data(bytes[..<(bytes.count - 20)]))
+        guard computed.withUnsafeBytes({ Array($0) }) == checksum else {
+            throw IndexError(message: "校验和对不上,索引文件坏了")
+        }
         var reader = ByteReader(bytes)
-        // 12 字节的头 + 至少 20 字节的尾部校验和。
-        guard reader.remaining >= 32 else { throw IndexError(message: "索引文件不完整") }
         let signature = try reader.take(4)
         guard signature == Array("DIRC".utf8) else { throw IndexError(message: "不是 git 索引文件") }
         let version = try reader.u32()

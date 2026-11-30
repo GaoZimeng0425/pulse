@@ -154,10 +154,20 @@ public enum CleanInUse {
         return merged.isEmpty ? nil : merged
     }
 
-    /// 项目产物「近期活动」的窗口(p7-cleaner/11):产物自己的目录里 7 天内有文件变动 = 近期。
-    /// 与系统级条目的「满 7 天」同一个天数、两回事:那边是给系统日志排年龄,这边是
-    /// 怕清掉正在生成的产物。
+    /// 项目产物「近期活动」的窗口(p7-cleaner/11):产物自己的目录里、或它所在的项目里,7 天内有
+    /// 文件变动 = 近期。与系统级条目的「满 7 天」同一个天数、两回事:那边是给系统日志排年龄,
+    /// 这边是怕清掉正在做的项目还要用的产物。
     public static let recentActivityWindow: TimeInterval = 7 * 86400
+
+    /// 「近 N 天有活动」里的 N:按窗口换算成整天。文案从这个数出,免得窗口改了、字面还说 7 天。
+    public static var recentActivityDays: Int {
+        Int(recentActivityWindow / 86400)
+    }
+
+    /// 「近 N 天有活动」:清单行的小标、各处提示、MCP 文案共用这一句。
+    public static var recentActivityTitle: String {
+        "近 \(recentActivityDays) 天有活动"
+    }
 
     /// 自动勾选资格 =「可安全清理」档 ∧ 非在用 ∧ 项目产物不在近期活动(p6-review-fixes
     /// 提公共、p7-cleaner/11 加第三项:此前总览 safe 段 / 一键清理 / 清单组选两分支 / 项目大卡
@@ -176,27 +186,32 @@ public enum CleanInUse {
     }
 }
 
-/// 项目产物的近期活动(p7-cleaner/11;GLOSSARY「近期活动」):看产物自己的目录里文件的最后变动。
+/// 项目产物的近期活动(p7-cleaner/11;GLOSSARY「近期活动」):产物自己的目录里、或它所在的
+/// 项目里,最近有没有文件变动。
 public enum ArtifactActivity: Sendable, Equatable {
     /// 窗口之内有过变动:默认不勾。
     case recent
-    /// 窗口之外:按档位。
+    /// 两头都在窗口之外:按档位。
     case quiet
-    /// 读不到任何文件的变动时间(旧版的扫描结果、子树没扫全、目录里只有空目录):
-    /// 不知道,按最近的对待——默认不勾,界面上如实说「改动时间未知」,不冒充「近期」。
+    /// 产物自己的改动时间读不到(旧版的扫描结果、子树没扫全、目录里只有空目录):不知道,
+    /// 按最近的对待——默认不勾,界面上如实说「改动时间未知」,不冒充「近期」。
     case unknown
 }
 
 public extension JunkCandidate {
     /// 只有项目产物有近期活动这回事;别的分组恒为 `.quiet`。
-    func artifactActivity(
-        now: TimeInterval,
-        window: TimeInterval = CleanInUse.recentActivityWindow
-    ) -> ArtifactActivity {
+    /// 看两头:产物自己的目录(`artifactNewestChangeEpoch`),和它所在的项目(项目年龄
+    /// `newestChangeEpoch`,不含产物子树)。任一在窗口之内就是近期——只看产物自己的话,今天还在改、
+    /// 依赖却是两周前装的项目会被自动勾上,正是票面目标句说不该发生的事。
+    /// 产物自己的时间读不到就是 `.unknown`:项目旧也补不上,产物有没有在动仍然不知道。
+    func artifactActivity(now: TimeInterval) -> ArtifactActivity {
         guard group == .projectArtifacts else { return .quiet }
-        guard let newest = artifactNewestChangeEpoch else { return .unknown }
         // 改动时间在未来(时钟回拨、拷贝保留了时间)也算近期:now - newest 是负数,落进窗口内。
-        return now - newest < window ? .recent : .quiet
+        if let project = newestChangeEpoch, now - project < CleanInUse.recentActivityWindow {
+            return .recent
+        }
+        guard let own = artifactNewestChangeEpoch else { return .unknown }
+        return now - own < CleanInUse.recentActivityWindow ? .recent : .quiet
     }
 }
 
@@ -219,8 +234,8 @@ public extension ArtifactActivity {
         switch self {
         case .recent:
             ArtifactActivityLabel(
-                "近 7 天有活动",
-                "产物自己的目录里 7 天内有文件变动:默认不勾,不进一键清理;看过了可以手动勾选"
+                CleanInUse.recentActivityTitle,
+                "产物自己的目录里、或它所在的项目里,\(CleanInUse.recentActivityDays) 天内有文件变动:默认不勾,不进一键清理;看过了可以手动勾选"
             )
         case .unknown:
             ArtifactActivityLabel(

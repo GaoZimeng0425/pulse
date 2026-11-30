@@ -150,6 +150,25 @@ final class GitIndexFileTests: XCTestCase {
         assertUnreadable(Fixture.index(version: 2, entries: [entry]), "路径名是三个非法字节")
     }
 
+    /// 尾部的校验和要验:坏掉的索引(写到一半、盘出错)里可能恰好少了一条被跟踪的路径,读出来
+    /// 就成了「没被跟踪」。前文任何一个字节对不上都整份报读不了——路径里的、文件状态里的都算。
+    func testRefusesACorruptedChecksum() {
+        let good = Fixture.tracking(["a.txt", "b.txt"])
+        XCTAssertEqual(GitIndexFile.trackedPaths(in: good), .tracked(["a.txt", "b.txt"]), "自检:没坏的读得出")
+        // 第一条路径的首字母 a → b。
+        var flippedPath = good
+        flippedPath[12 + 62] ^= 0x01
+        assertUnreadable(flippedPath, "路径里翻了一位")
+        // 文件状态区(ctime 的最低字节)翻一位:不影响「跟踪着哪些路径」,照样拒。
+        var flippedStat = good
+        flippedStat[12 + 3] ^= 0x80
+        assertUnreadable(flippedStat, "文件状态里翻了一位")
+        // 校验和自己翻一位。
+        var flippedChecksum = good
+        flippedChecksum[good.count - 1] ^= 0x01
+        assertUnreadable(flippedChecksum, "校验和翻了一位")
+    }
+
     // MARK: 拿真 git 生成的索引对照(读与写不同源)
 
     /// 真 git 的可执行文件:直接找 Xcode / 命令行工具里的那一份,**不碰 `/usr/bin/git`**——
@@ -164,7 +183,8 @@ final class GitIndexFileTests: XCTestCase {
         throw XCTSkip("本机没有可直接运行的 git")
     }
 
-    /// 在临时目录里起一次 git:只做本地操作,环境隔离(不读用户的 git 配置)。
+    /// 在临时目录里起一次 git:只做本地操作。环境**从零给最小的一份**、不继承外层的——外层环境里
+    /// 若有 GIT_DIR / GIT_WORK_TREE,`git add` 会作用到别的仓库;也不读用户的 git 配置。
     static func run(
         _ git: String,
         _ arguments: [String],
@@ -176,14 +196,16 @@ final class GitIndexFileTests: XCTestCase {
         process.arguments = ["-C", directory.path] + arguments
         process.standardOutput = stdout ?? FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
-        var environment = ProcessInfo.processInfo.environment
-        environment["HOME"] = directory.path
-        environment["GIT_CONFIG_NOSYSTEM"] = "1"
-        environment["GIT_AUTHOR_NAME"] = "t"
-        environment["GIT_AUTHOR_EMAIL"] = "t@example.invalid"
-        environment["GIT_COMMITTER_NAME"] = "t"
-        environment["GIT_COMMITTER_EMAIL"] = "t@example.invalid"
-        process.environment = environment
+        process.environment = [
+            "PATH": "/usr/bin:/bin",
+            "HOME": directory.path,
+            "TMPDIR": NSTemporaryDirectory(),
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_AUTHOR_NAME": "t",
+            "GIT_AUTHOR_EMAIL": "t@example.invalid",
+            "GIT_COMMITTER_NAME": "t",
+            "GIT_COMMITTER_EMAIL": "t@example.invalid",
+        ]
         try process.run()
         process.waitUntilExit()
         guard process.terminationStatus == 0 else {

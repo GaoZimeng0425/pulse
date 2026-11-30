@@ -209,7 +209,7 @@ final class ArtifactContentCheckTests: XCTestCase {
                 "(所在仓库的跟踪清单读不了,归「先检查」)"
             ),
             ("不是索引文件", Data("junk".utf8), "(所在仓库的跟踪清单读不了,归「先检查」)"),
-            ("超出大小上限", Data(count: (64 << 20) + 1), "(所在仓库的跟踪清单太大,归「先检查」)"),
+            ("超出大小上限", Data(count: ArtifactContentLimits.standard.indexBytes + 1), "(所在仓库的跟踪清单太大,归「先检查」)"),
         ]
         for sample in cases {
             let out = match([root([project()])], probe: makeProbe(
@@ -371,7 +371,7 @@ final class ArtifactContentCheckTests: XCTestCase {
         XCTAssertEqual(out.first?.tier, .checkFirst)
         XCTAssertEqual(out.first?.rationale.hasSuffix("(产物目录的内容读不了,归「先检查」)"), true)
 
-        let fiftyThousand = (0 ..< 50000).map { "pkg\($0)" }
+        let fiftyThousand = (0 ..< ArtifactContentLimits.standard.topLevelEntries).map { "pkg\($0)" }
         out = match([root([project()])], probe: makeProbe(children: ["/dev/proj/node_modules": fiftyThousand]))
         XCTAssertEqual(out.first?.tier, .safe, "恰好到上限还查得完")
         out = match(
@@ -474,6 +474,40 @@ final class ArtifactContentCheckTests: XCTestCase {
             .repository(workingDirectory: worktree.path, gitDirectory: base.path + "/main/.git/worktrees/x")
         )
         XCTAssertEqual(probe.enclosingRepository(broken.path), .unreadable)
+    }
+
+    /// `.git` 是个文件时只认普通文件,而且先看大小再读:符号链接不跟(指到哪都不知道,可能指到
+    /// 扫描范围之外),超长的也不读。
+    func testLiveRepositoryLookupDoesNotFollowLinkedOrOversizedPointers() throws {
+        let base = try temporaryDirectory()
+        let linked = base.appendingPathComponent("linked", isDirectory: true)
+        let oversized = base.appendingPathComponent("oversized", isDirectory: true)
+        let linkedDirectory = base.appendingPathComponent("linked-directory", isDirectory: true)
+        for directory in [linked, oversized, linkedDirectory] {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        }
+        // 一份放在别处的指针,`linked/.git` 是指向它的符号链接——内容本身是合法的指针。
+        let elsewhere = base.appendingPathComponent("elsewhere.txt")
+        try Data("gitdir: /somewhere/else\n".utf8).write(to: elsewhere)
+        try FileManager.default.createSymbolicLink(
+            atPath: linked.appendingPathComponent(".git").path,
+            withDestinationPath: elsewhere.path
+        )
+        try Data(repeating: 0x23, count: 5000).write(to: oversized.appendingPathComponent(".git"))
+        // `.git` 是指向一个目录的符号链接。
+        try FileManager.default.createDirectory(
+            at: base.appendingPathComponent("real.git", isDirectory: true),
+            withIntermediateDirectories: false
+        )
+        try FileManager.default.createSymbolicLink(
+            atPath: linkedDirectory.appendingPathComponent(".git").path,
+            withDestinationPath: base.appendingPathComponent("real.git").path
+        )
+        let probe = ArtifactContentProbes.live
+
+        XCTAssertEqual(probe.enclosingRepository(linked.path), .unreadable, "符号链接不跟")
+        XCTAssertEqual(probe.enclosingRepository(oversized.path), .unreadable, "超长的不读")
+        XCTAssertEqual(probe.enclosingRepository(linkedDirectory.path), .unreadable, "指向目录的符号链接也不跟")
     }
 
     func testLiveFilePrefixStopsJustPastTheLimit() throws {

@@ -283,7 +283,9 @@ struct JunkListCard: View {
                 .buttonStyle(.borderless)
                 .foregroundStyle(.secondary)
                 .disabled(isBusy)
-                .help("只勾「可安全清理」且不在用的项;「先检查」与在用保护项永远要你亲手勾")
+                .help(
+                    "只勾「可安全清理」、不在用、也不在\(CleanInUse.recentActivityTitle)里的项;「先检查」、在用保护与\(CleanInUse.recentActivityTitle)的项目产物永远要你亲手勾"
+                )
             }
         }
         .padding(.horizontal, CleanerListMetrics.rowInset)
@@ -341,7 +343,9 @@ struct JunkListCard: View {
                 .buttonStyle(.borderless)
                 .foregroundStyle(.secondary)
                 .disabled(isBusy)
-                .help("只勾「可安全清理」且不在用的项;「先检查」与在用保护项永远要你亲手勾")
+                .help(
+                    "只勾「可安全清理」、不在用、也不在\(CleanInUse.recentActivityTitle)里的项;「先检查」、在用保护与\(CleanInUse.recentActivityTitle)的项目产物永远要你亲手勾"
+                )
             }
             // 大小 ⇄ 新旧:新旧 = 最久未动在前、年龄未知排最后(口径在 JunkSortOrder)。
             // 自然宽(fixedSize)——定宽会把文字挤成竖排。
@@ -405,8 +409,9 @@ struct JunkListCard: View {
                     .buttonStyle(.plain)
                     .disabled(isBusy || autoSelectable.isEmpty)
                     .help(autoSelectable.isEmpty
-                        ? "本\(owner)没有「可安全清理」\(item)——「先检查」项不进自动勾选,逐个手勾(手动勾选后这里会如实显示)"
-                        : "全选/全清本\(owner)「可安全清理」\(item);「先检查」项不进自动勾选,须逐个手勾(手勾后父级如实显示)")
+                        ? "本\(owner)的\(item)都进不了自动勾选——「先检查」的,或\(CleanInUse.recentActivityTitle)的、改动时间未知的,都须逐个手勾(手动勾选后这里会如实显示)"
+                        :
+                        "全选/全清本\(owner)里能自动勾的\(item);「先检查」与\(CleanInUse.recentActivityTitle)的\(item)不进自动勾选,须逐个手勾(手勾后父级如实显示)")
                 }
                 // 收展点击区 = 标题/元信息/箭头这一块(cleaner-junk-card-fixes/01:
                 // 整行手势会劫持框上的点击——点框变成收展,勾选框必须独立响应)。

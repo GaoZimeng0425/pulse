@@ -29,12 +29,14 @@ final class ArtifactActivityTests: XCTestCase {
         )
     }
 
-    /// 一个「可安全清理」的项目产物候选:产物自己的最新变动在 `daysAgo` 天前(nil = 读不到变动时间)。
+    /// 一个「可安全清理」的项目产物候选:产物自己的最新变动在 `daysAgo` 天前(nil = 读不到变动时间),
+    /// 它所在的项目(产物直接父目录那一层)的最新变动在 `projectDaysAgo` 天前。
     private func artifact(
         _ name: String,
         daysAgo: Double?,
         bytes: Int64 = 100,
-        project: String = "/dev/proj"
+        project: String = "/dev/proj",
+        projectDaysAgo: Double? = 40
     ) -> JunkCandidate {
         JunkCandidate(
             ruleID: "fixture." + name,
@@ -49,7 +51,7 @@ final class ArtifactActivityTests: XCTestCase {
             rationale: "夹具",
             symbolName: "folder",
             projectName: project,
-            newestChangeEpoch: now - 40 * day,
+            newestChangeEpoch: projectDaysAgo.map { now - $0 * day },
             artifactNewestChangeEpoch: daysAgo.map { now - $0 * day }
         )
     }
@@ -106,6 +108,34 @@ final class ArtifactActivityTests: XCTestCase {
         XCTAssertEqual(artifact("a", daysAgo: 8).artifactActivity(now: now), .quiet)
         XCTAssertEqual(artifact("a", daysAgo: nil).artifactActivity(now: now), .unknown, "读不到变动时间")
         XCTAssertEqual(window, 7 * 86400, "近 7 天")
+        // 看两头:产物自己的、和它所在项目的,任一在窗口之内就是近期。
+        XCTAssertEqual(artifact("a", daysAgo: 30, projectDaysAgo: 6).artifactActivity(now: now), .recent, "产物旧、项目这几天在动")
+        XCTAssertEqual(artifact("a", daysAgo: 30, projectDaysAgo: 8).artifactActivity(now: now), .quiet, "两头都在窗口之外")
+        XCTAssertEqual(
+            artifact("a", daysAgo: nil, projectDaysAgo: 2).artifactActivity(now: now),
+            .recent,
+            "读不到产物的时间,但项目在动"
+        )
+        XCTAssertEqual(
+            artifact("a", daysAgo: nil, projectDaysAgo: 60).artifactActivity(now: now),
+            .unknown,
+            "项目旧、产物的时间读不到:仍按不知道处理"
+        )
+    }
+
+    /// 票面的目标句「正在做的项目不会被自动勾上」:今天还在改的项目,哪怕依赖是一个月前装的、
+    /// 之后没动过,它的产物也不进一键清理——此刻有没有进程开在这个项目里无关(那是在用保护的事)。
+    func testAProjectBeingWorkedOnKeepsItsStaleArtifactsOutOfAutoSelection() {
+        let staleDeps = artifact("node_modules", daysAgo: 30, projectDaysAgo: 2)
+        let idleProject = artifact("node_modules", daysAgo: 30, project: "/dev/idle", projectDaysAgo: 30)
+        XCTAssertEqual(
+            Overview.safeAutoSelection(candidates: [staleDeps, idleProject], activityEntries: [], now: now).map(\.path),
+            [idleProject.path]
+        )
+        XCTAssertEqual(staleDeps.tier, .safe, "档位不变,只是默认不勾")
+        XCTAssertEqual(staleDeps.artifactActivity(now: now).label?.title, "近 7 天有活动", "行上照样标出来,用户知道为什么没被勾")
+        // 项目停工满 7 天之后(产物一直没动),就按档位进。
+        XCTAssertTrue(CleanInUse.isSafeAutoSelectable(staleDeps, entries: [], now: now + 6 * day))
     }
 
     /// 行上名称后的小标:近期的与读不到变动时间的各说各的——「未知」不冒充「近期」,

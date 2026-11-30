@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 @testable import PulseCore
 
@@ -69,7 +70,9 @@ enum GitIndexFixture {
         for ext in extensions {
             bytes += Array(ext.signature.utf8) + be32(UInt32(ext.body.count)) + ext.body
         }
-        bytes += [UInt8](repeating: 0xCD, count: 20) // 尾部校验和,读的一方不验
+        // 尾部校验和 = 前面全部字节的 SHA-1(与真 git 一致;「哪些字节参与计算」由拿真 git
+        // 生成的索引那条对照另行验证)。
+        bytes += Array(Insecure.SHA1.hash(data: Data(bytes)))
         return Data(bytes)
     }
 

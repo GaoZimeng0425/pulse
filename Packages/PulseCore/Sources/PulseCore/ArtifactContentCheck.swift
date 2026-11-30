@@ -66,22 +66,26 @@ enum ArtifactContentGap: Sendable, Equatable {
     }
 }
 
-/// 内容检查的各项上限:超过就不查了,按「不敢担保」处理。
+/// 内容检查的各项上限:超过就不查了,按「不敢担保」处理。数值怎么定的写在每一项上。
 struct ArtifactContentLimits: Sendable, Equatable {
-    /// 嵌套仓库:产物子树的条目数(目录 + 文件 + 符号链接)。只是内存里走树,上限是护栏;
-    /// 最大的 node_modules 也就几十万条。
+    /// 嵌套仓库:产物子树的条目数(目录 + 文件 + 符号链接)。只是内存里走扫描树、不读盘,
+    /// 最大的 node_modules 也就几十万条——一百万留了一倍余量,纯粹是护栏。
     var nestedScanEntries: Int
-    /// 部署密钥:产物目录直接一层的条目数。
+    /// 部署密钥:产物目录直接一层的条目数。大型前端项目扁平安装的 node_modules,顶层目录可以到
+    /// 几千;五万是它的十倍,再多的目录不是正常的产物目录(列目录本身是一次系统调用,挡的只是
+    /// 后面的逐个比对)。
     var topLevelEntries: Int
-    /// 仓库索引:文件字节数与条目数。五十万条已是 Chromium 那个量级。
+    /// 仓库索引:文件字节数与条目数。**读索引发生在主线程上**(候选随扫描结果算一次),所以上限
+    /// 按「一次读盘 + 校验 + 解析不过几十毫秒」定:十万条大约 12 MB。十万上下的仓库(多数应用
+    /// 工程)还查得完;再大的(浏览器、操作系统那种量级)落「先检查」。
     var indexBytes: Int
     var indexEntries: Int
 
     static let standard = ArtifactContentLimits(
         nestedScanEntries: 1_000_000,
         topLevelEntries: 50000,
-        indexBytes: 64 << 20,
-        indexEntries: 500_000
+        indexBytes: 12 << 20,
+        indexEntries: 100_000
     )
 }
 
@@ -366,18 +370,28 @@ enum ArtifactCredentialNames {
 // MARK: - 生产实现(本文件全部的 IO;只读)
 
 enum GitDirectoryLocator {
+    /// `.git` 指针文件最长认多少字节:真 git 写的指针只有一行、几十字节;超长的不是它写的,不读。
+    static let maximumRedirectBytes = 4096
+
     static func lookup(in directory: String) -> GitDirectoryLookup {
         let dotGit = directory + "/.git"
-        var isDirectory: ObjCBool = false
-        // `fileExists` 跟符号链接:.git 自己是个链接时,按它指向的东西算。
-        guard FileManager.default.fileExists(atPath: dotGit, isDirectory: &isDirectory) else { return .none }
-        if isDirectory.boolValue {
+        // `attributesOfItem` 不跟符号链接——链接就是链接,不当成它指向的东西。指到哪不知道,
+        // 可能指到扫描范围之外;跟过去读,等于读了用户没让扫的地方。
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: dotGit) else { return .none }
+        switch attributes[.type] as? FileAttributeType {
+        case .typeDirectory:
             return .repository(workingDirectory: directory, gitDirectory: dotGit)
+        case .typeRegular:
+            break
+        default:
+            return .unreadable // 符号链接、管道、套接字……都不碰
         }
-        // 链接式 worktree / 子模块:.git 是个文件,一行「gitdir: <路径>」。
+        // 链接式 worktree / 子模块:.git 是个文件,一行「gitdir: <路径>」。先看大小再读。
+        // 认定是普通文件之后才读:管道会让打开卡住,这里碰不上。
         guard
+            let size = attributes[.size] as? NSNumber, size.intValue <= maximumRedirectBytes,
             let data = try? Data(contentsOf: URL(fileURLWithPath: dotGit)),
-            data.count <= 4096,
+            data.count <= maximumRedirectBytes,
             let text = String(bytes: data, encoding: .utf8),
             text.split(whereSeparator: \.isNewline).count == 1,
             let target = GitWorktreeRedirect.gitdir(data),
