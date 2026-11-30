@@ -328,11 +328,12 @@ final class CleanerModel {
     }
 
     /// 总览聚合(Hero / 模块大卡数据面,纯值):在用判定每次现查活动源(永不缓存),
-    /// 与清单行 / 删除计划同一 `CleanInUse` 口径。
+    /// 与清单行 / 删除计划同一 `CleanInUse` 口径;「现在」也每次现取(项目产物的近期活动随时间变)。
     var junkOverview: JunkOverview {
         JunkOverviewAggregator.overview(
             candidates: candidates,
-            activityEntries: currentActivityEntries()
+            activityEntries: currentActivityEntries(),
+            now: Date().timeIntervalSince1970
         )
     }
 
@@ -892,14 +893,16 @@ final class CleanerModel {
     }
 
     /// 总览 Hero「一键清理 X 安全项…」(p6-cleaner/03,spec 定案 6):勾选**替换**为
-    /// 全部「可安全清理」且非在用的候选(纯值单出处 `safeAutoSelection`;「先检查」与
-    /// 在用项绝不在内),随即走既有 `requestClean` → 确认单——确认单里逐行可见、可取消,
-    /// 安全边界零变化。默认勾选仍全不勾:一键是显式按钮,不改默认态。
+    /// 全部有自动勾选资格的候选(纯值单出处 `safeAutoSelection`:「可安全清理」且非在用、
+    /// 项目产物不在近期活动;「先检查」、在用项、近期的项目产物绝不在内),随即走既有
+    /// `requestClean` → 确认单——确认单里逐行可见、可取消,安全边界零变化。
+    /// 默认勾选仍全不勾:一键是显式按钮,不改默认态。
     /// 落地页切清单(由视图做,同原型:选完跳「全部清单」直接弹确认单)。
     func selectAllSafeAndRequestClean() {
         let matched = JunkOverviewAggregator.safeAutoSelection(
             candidates: candidates,
-            activityEntries: currentActivityEntries()
+            activityEntries: currentActivityEntries(),
+            now: Date().timeIntervalSince1970
         )
         guard !matched.isEmpty else { return }
         applyExternalSelection(matched)

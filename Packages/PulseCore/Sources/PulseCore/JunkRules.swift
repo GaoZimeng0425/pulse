@@ -1252,6 +1252,10 @@ public struct JunkCandidate: Sendable, Identifiable, Equatable {
     /// 项目年龄(05:项目直属树内**非产物**文件的最后变动;全局缓存为 nil)。
     /// 界面换算成「N 天未动」;排序「按新旧」以它为准(nil 排最后)。
     public let newestChangeEpoch: Double?
+    /// 项目产物自己的目录里文件的最后变动(p7-cleaner/11;别的分组为 nil)。与项目年龄是两个口径:
+    /// 那个回答「这个项目多久没做了」,这个回答「这份产物最近有没有被写过」。只取扫描树里已有的
+    /// 时间信息(逐层目录的直属文件),不另外扫盘;读不到 = nil。
+    public let artifactNewestChangeEpoch: Double?
     /// 扫描时刻目录自身 mtime(p5-cleaner/03 删前复核快照,= 节点 `ownModifiedEpoch`)。
     /// nil = 扫描没拿到(旧版缓存 / 文件系统没给)→ 删除时按「缺少扫描快照」跳过。
     public let modifiedAtScan: Double?
@@ -1279,7 +1283,8 @@ public struct JunkCandidate: Sendable, Identifiable, Equatable {
         newestChangeEpoch: Double? = nil,
         modifiedAtScan: Double? = nil,
         accountingNote: String? = nil,
-        flags: [JunkCandidateFlag] = []
+        flags: [JunkCandidateFlag] = [],
+        artifactNewestChangeEpoch: Double? = nil
     ) {
         self.ruleID = ruleID
         self.group = group
@@ -1297,6 +1302,7 @@ public struct JunkCandidate: Sendable, Identifiable, Equatable {
         self.modifiedAtScan = modifiedAtScan
         self.accountingNote = accountingNote
         self.flags = JunkCandidateFlag.normalized(flags)
+        self.artifactNewestChangeEpoch = artifactNewestChangeEpoch
     }
 
     init(rule: JunkRule, node: SpaceNode, pattern: JunkPathPattern) {

@@ -137,10 +137,10 @@ public enum CleanInUse {
         return merged.isEmpty ? nil : merged
     }
 
-    /// 组感知判定(p6-cleaner/02 起清单侧走这里;MCP 侧沿用上面的路径版,
-    /// AI 候选恒「先检查」永不进 MCP,两版口径不漂移):路径前缀判定之上,
-    /// AI 组额外吃 `.aiService` 标记(条目挂在 home 锚上,路径不参与匹配——
-    /// ollama 服务进程的 cwd/argv 里没有任何用户路径,前缀匹配表达不了)。
+    /// 组感知判定(p6-cleaner/02 起清单侧走这里;MCP 侧自 p7-cleaner/11 起经
+    /// `isSafeAutoSelectable` 也走这里):路径前缀判定之上,AI 组额外吃 `.aiService` 标记
+    /// (条目挂在 home 锚上,路径不参与匹配——ollama 服务进程的 cwd/argv 里没有任何
+    /// 用户路径,前缀匹配表达不了)。
     /// - Returns: 命中的原因并集;无活动覆盖返回 nil(不在用)。
     public static func reasons(
         for candidate: JunkCandidate,
@@ -154,14 +154,81 @@ public enum CleanInUse {
         return merged.isEmpty ? nil : merged
     }
 
-    /// 自动勾选资格 =「可安全清理」档 ∧ 非在用(p6-review-fixes 提公共:此前
-    /// 总览 safe 段 / 一键清理 / 清单组选两分支 / 项目大卡组内勾选五处各写一遍
-    /// 这条合取,改口径要改五处、漏一处就打架)。「先检查」档与在用保护项永远
-    /// 不进任何自动勾选;在用判定走上面的组感知版(与清单灰行 / 删除计划同口径)。
+    /// 项目产物「近期活动」的窗口(p7-cleaner/11):产物自己的目录里 7 天内有文件变动 = 近期。
+    /// 与系统级条目的「满 7 天」同一个天数、两回事:那边是给系统日志排年龄,这边是
+    /// 怕清掉正在生成的产物。
+    public static let recentActivityWindow: TimeInterval = 7 * 86400
+
+    /// 自动勾选资格 =「可安全清理」档 ∧ 非在用 ∧ 项目产物不在近期活动(p6-review-fixes
+    /// 提公共、p7-cleaner/11 加第三项:此前总览 safe 段 / 一键清理 / 清单组选两分支 / 项目大卡
+    /// 组内勾选、以及 AI 经 MCP 的列清单与清理各写一遍这条合取,改口径要改多处、漏一处就打架)。
+    /// 「先检查」档、在用保护项、近期有活动或读不到变动时间的项目产物,永远不进任何自动勾选;
+    /// 手动勾的不受这条限制。在用判定走上面的组感知版(与清单灰行 / 删除计划同口径)。
+    /// 资格随 `now` 现算,不缓存:候选可以随扫描结果放几天,扫描时算的布尔值会过时。
     public static func isSafeAutoSelectable(
         _ candidate: JunkCandidate,
-        entries: [CleanActivityEntry]
+        entries: [CleanActivityEntry],
+        now: TimeInterval
     ) -> Bool {
-        candidate.tier == .safe && reasons(for: candidate, entries: entries) == nil
+        candidate.tier == .safe
+            && reasons(for: candidate, entries: entries) == nil
+            && candidate.artifactActivity(now: now) == .quiet
+    }
+}
+
+/// 项目产物的近期活动(p7-cleaner/11;GLOSSARY「近期活动」):看产物自己的目录里文件的最后变动。
+public enum ArtifactActivity: Sendable, Equatable {
+    /// 窗口之内有过变动:默认不勾。
+    case recent
+    /// 窗口之外:按档位。
+    case quiet
+    /// 读不到任何文件的变动时间(旧版的扫描结果、子树没扫全、目录里只有空目录):
+    /// 不知道,按最近的对待——默认不勾,界面上如实说「改动时间未知」,不冒充「近期」。
+    case unknown
+}
+
+public extension JunkCandidate {
+    /// 只有项目产物有近期活动这回事;别的分组恒为 `.quiet`。
+    func artifactActivity(
+        now: TimeInterval,
+        window: TimeInterval = CleanInUse.recentActivityWindow
+    ) -> ArtifactActivity {
+        guard group == .projectArtifacts else { return .quiet }
+        guard let newest = artifactNewestChangeEpoch else { return .unknown }
+        // 改动时间在未来(时钟回拨、拷贝保留了时间)也算近期:now - newest 是负数,落进窗口内。
+        return now - newest < window ? .recent : .quiet
+    }
+}
+
+/// 近期活动在清单行上的小标文案(单出处:界面照抄,不另造句)。
+public struct ArtifactActivityLabel: Sendable, Equatable {
+    public let title: String
+    /// 悬停说明:只陈述这条目是什么样的事实。
+    public let help: String
+
+    init(_ title: String, _ help: String) {
+        self.title = title
+        self.help = help
+    }
+}
+
+public extension ArtifactActivity {
+    /// 行上名称后的小标:近期的与读不到变动时间的各说各的(「未知」不冒充「近期」);
+    /// 窗口之外的、以及没有这个概念的分组不出小标(nil)。
+    var label: ArtifactActivityLabel? {
+        switch self {
+        case .recent:
+            ArtifactActivityLabel(
+                "近 7 天有活动",
+                "产物自己的目录里 7 天内有文件变动:默认不勾,不进一键清理;看过了可以手动勾选"
+            )
+        case .unknown:
+            ArtifactActivityLabel(
+                "改动时间未知",
+                "产物自己的目录里读不到任何文件的改动时间(旧版的扫描结果,或里面只有空目录):按最近的对待,默认不勾;重新扫描可更新"
+            )
+        case .quiet:
+            nil
+        }
     }
 }

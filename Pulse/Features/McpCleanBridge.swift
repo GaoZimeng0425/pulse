@@ -73,11 +73,12 @@ final class McpCleanBridge {
         return list(from: shadowModel)
     }
 
+    /// AI 能点名的 = 界面上一键清理会自动勾的那些(自动勾选资格单出处,与 `McpCleanMatching` 同一个谓词)。
     private func list(from model: CleanerModel) -> McpCleanableListResponse {
         let entries = model.currentActivityEntries()
         let now = Date()
         let items = model.candidates
-            .filter { $0.tier == .safe && model.inUseReasons(for: $0, entries: entries) == nil }
+            .filter { CleanInUse.isSafeAutoSelectable($0, entries: entries, now: now.timeIntervalSince1970) }
             .sorted { $0.bytes != $1.bytes ? $0.bytes > $1.bytes : $0.path < $1.path }
             .map {
                 McpCleanableItem(
@@ -124,11 +125,12 @@ final class McpCleanBridge {
             return McpCleanRunResponse(status: .busy)
         }
 
-        // 3) 求交(安全档 ∩ 非在用,现查活动):不安全路径原样退回。
+        // 3) 求交(自动勾选资格,现查活动与时间):其余路径原样退回。
         let matched = McpCleanMatching.match(
             requestedPaths: paths,
             candidates: model.candidates,
-            activityEntries: model.currentActivityEntries()
+            activityEntries: model.currentActivityEntries(),
+            now: Date().timeIntervalSince1970
         )
         guard !matched.matched.isEmpty else {
             return McpCleanRunResponse(status: .emptySelection, unrecognized: matched.unrecognized)

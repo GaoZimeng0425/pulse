@@ -140,6 +140,16 @@ final class GitIndexFileTests: XCTestCase {
         assertUnreadable(Fixture.index(version: 4, entries: [Fixture.entry("a.txt", version: 2)]), "v4 的头配了 v2 的条目")
     }
 
+    /// 路径名不是合法 UTF-8:整份报读不了。不拿替换字符去比——那会把「被跟踪」比成「没跟踪」。
+    func testRefusesPathsThatAreNotUTF8() {
+        var entry = Fixture.entry("abc", version: 2) // 3 字节路径,补齐后整条 72 字节
+        XCTAssertEqual(entry.count, 72)
+        entry[62] = 0xFF
+        entry[63] = 0xFE
+        entry[64] = 0xFD
+        assertUnreadable(Fixture.index(version: 2, entries: [entry]), "路径名是三个非法字节")
+    }
+
     // MARK: 拿真 git 生成的索引对照(读与写不同源)
 
     /// 真 git 的可执行文件:直接找 Xcode / 命令行工具里的那一份,**不碰 `/usr/bin/git`**——

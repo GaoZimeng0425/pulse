@@ -824,7 +824,10 @@ public enum ProjectArtifactMatcher {
                 symbolName: rule.symbolName,
                 projectName: node.path,
                 newestChangeEpoch: projectAge(of: node, rulesByName: rulesByName),
-                modifiedAtScan: child.ownModifiedEpoch
+                modifiedAtScan: child.ownModifiedEpoch,
+                // 产物自己的最新变动(p7-cleaner/11 的近期活动):沿扫描树逐层取产物子树里
+                // 文件的 mtime——与项目年龄正相反,那边一点都不要产物里的。
+                artifactNewestChangeEpoch: OrphanLeftoverDetector.subtreeNewestChangeEpoch(of: child)
             ))
         }
     }

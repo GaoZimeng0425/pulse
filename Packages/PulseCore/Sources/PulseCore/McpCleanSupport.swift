@@ -142,9 +142,10 @@ public struct McpCleanRunItem: Codable, Sendable, Equatable {
 
 // MARK: - 求交(与界面组选同口径)
 
-/// 请求路径 ×「可安全清理 ∩ 非在用」求交(mcp-clean/01)。
-/// 「先检查」档与在用保护项的路径落进 unrecognized **原样退回**——AI 拿到的是
-/// 「哪些没执行」,不是静默丢弃;删除侧另有 plan 二次判定兜底,双层防线。
+/// 请求路径 × 自动勾选资格求交(mcp-clean/01):AI 能点名的只有界面上一键清理会自动勾的那些——
+/// 「可安全清理」且非在用、项目产物不在近期活动(p7-cleaner/11)。判据走 `CleanInUse.isSafeAutoSelectable`
+/// 这一个出处,不另写一遍。其余路径落进 unrecognized **原样退回**——AI 拿到的是「哪些没执行」,
+/// 不是静默丢弃;删除侧另有 plan 二次判定兜底,双层防线。
 public enum McpCleanMatching {
     public struct Result: Sendable, Equatable {
         public let matched: [JunkCandidate]
@@ -154,7 +155,8 @@ public enum McpCleanMatching {
     public static func match(
         requestedPaths: [String],
         candidates: [JunkCandidate],
-        activityEntries: [CleanActivityEntry]
+        activityEntries: [CleanActivityEntry],
+        now: TimeInterval
     ) -> Result {
         let byPath = Dictionary(
             candidates.map { ($0.path, $0) },
@@ -168,11 +170,7 @@ public enum McpCleanMatching {
             guard !seen.contains(path) else { continue }
             seen.insert(path)
             guard let candidate = byPath[path],
-                  candidate.tier == .safe,
-                  CleanInUse.reasons(
-                      protectingPath: CleanInUse.protectionPath(for: candidate),
-                      entries: activityEntries
-                  ) == nil
+                  CleanInUse.isSafeAutoSelectable(candidate, entries: activityEntries, now: now)
             else {
                 unrecognized.append(raw)
                 continue

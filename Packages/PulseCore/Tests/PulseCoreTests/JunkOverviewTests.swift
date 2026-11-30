@@ -11,6 +11,10 @@ final class JunkOverviewTests: XCTestCase {
 
     private let home = "/Users/probe"
 
+    /// 近期活动要对着「现在」算(p7-cleaner/11):固定一个时刻,断言不随跑测试的时间变。
+    private let now: TimeInterval = 1_800_000_000
+    private let day: TimeInterval = 86400
+
     /// 原型 GB 值 → 字节(十进制口径,同 PulseFormat.memory;rounded 抵 Double 噪声)。
     private func gb(_ value: Double) -> Int64 {
         Int64((value * 1_000_000_000).rounded())
@@ -38,7 +42,9 @@ final class JunkOverviewTests: XCTestCase {
             symbolName: "folder",
             projectName: projectName,
             newestChangeEpoch: nil,
-            modifiedAtScan: nil
+            modifiedAtScan: nil,
+            // 项目产物的「近期活动」(p7-cleaner/11):这批夹具都是不在近期活动的产物。
+            artifactNewestChangeEpoch: group == .projectArtifacts ? now - 30 * day : nil
         )
     }
 
@@ -150,7 +156,8 @@ final class JunkOverviewTests: XCTestCase {
     func testFixtureGroupAggregatesMatchPrototype() {
         let overview = JunkOverviewAggregator.overview(
             candidates: fixtureCandidates(),
-            activityEntries: fixtureActivity()
+            activityEntries: fixtureActivity(),
+            now: now
         )
         XCTAssertEqual(overview.rows.count, 6)
         // 夹具覆盖的六组按 JunkGroup.allCases 序出六行;系统级 / 安装包夹具里没有候选,
@@ -208,7 +215,8 @@ final class JunkOverviewTests: XCTestCase {
     func testFixtureTotalsAndExclusiveComposition() {
         let overview = JunkOverviewAggregator.overview(
             candidates: fixtureCandidates(),
-            activityEntries: fixtureActivity()
+            activityEntries: fixtureActivity(),
+            now: now
         )
         XCTAssertEqual(overview.totalBytes, gb(23.32))
         XCTAssertEqual(overview.safeBytes, gb(19.22))
@@ -226,14 +234,14 @@ final class JunkOverviewTests: XCTestCase {
     /// 且顺序仍是 JunkGroup.allCases 序。
     func testEmptyGroupsOmittedInCanonicalOrder() {
         let partial = fixtureCandidates().filter { $0.group != .browserCache && $0.group != .aiModels }
-        let overview = JunkOverviewAggregator.overview(candidates: partial, activityEntries: [])
+        let overview = JunkOverviewAggregator.overview(candidates: partial, activityEntries: [], now: now)
         XCTAssertEqual(
             overview.rows.map(\.group),
             [.globalToolCache, .appCache, .projectArtifacts, .uninstallLeftovers]
         )
         XCTAssertFalse(overview.isEmpty)
         // 全空 → 空 overview(总览页给空态卡)。
-        let empty = JunkOverviewAggregator.overview(candidates: [], activityEntries: [])
+        let empty = JunkOverviewAggregator.overview(candidates: [], activityEntries: [], now: now)
         XCTAssertTrue(empty.isEmpty)
         XCTAssertEqual(empty.totalBytes, 0)
     }
@@ -246,7 +254,7 @@ final class JunkOverviewTests: XCTestCase {
             cand("\(home)/Library/Caches/Orphan", group: .uninstallLeftovers, tier: .safe, bytes: 0.1),
             cand("/Library/Logs/DiagnosticReports/x.ips", group: .systemLevel, tier: .checkFirst, bytes: 0.2),
         ]
-        let overview = JunkOverviewAggregator.overview(candidates: candidates, activityEntries: [])
+        let overview = JunkOverviewAggregator.overview(candidates: candidates, activityEntries: [], now: now)
         XCTAssertEqual(overview.rows.map(\.group), [.uninstallLeftovers, .systemLevel, .installers])
         XCTAssertEqual(overview.row(for: .installers)?.checkBytes, gb(0.3))
         XCTAssertEqual(overview.row(for: .systemLevel)?.largestTitle, "x.ips")
@@ -259,7 +267,11 @@ final class JunkOverviewTests: XCTestCase {
     func testSafeAutoSelectionExcludesCheckAndInUse() {
         let candidates = fixtureCandidates()
         let entries = fixtureActivity()
-        let selection = JunkOverviewAggregator.safeAutoSelection(candidates: candidates, activityEntries: entries)
+        let selection = JunkOverviewAggregator.safeAutoSelection(
+            candidates: candidates,
+            activityEntries: entries,
+            now: now
+        )
 
         XCTAssertEqual(selection.count, 17)
         XCTAssertEqual(selection.reduce(Int64(0)) { $0 + $1.bytes }, gb(19.22))
@@ -291,7 +303,7 @@ final class JunkOverviewTests: XCTestCase {
         let candidates = fixtureCandidates()
         let entries = [CleanActivityEntry(path: home, reasons: [.aiService])]
 
-        let overview = JunkOverviewAggregator.overview(candidates: candidates, activityEntries: entries)
+        let overview = JunkOverviewAggregator.overview(candidates: candidates, activityEntries: entries, now: now)
 
         // AI 组:m1 + m2 全额 inuse,三段构成只剩灰段。
         let ai = overview.row(for: .aiModels)
@@ -306,14 +318,22 @@ final class JunkOverviewTests: XCTestCase {
         }
 
         // 一键:AI 恒先检查本就不入;home 锚不得把任何 safe 项挡在一键外(18 个全选)。
-        let selection = JunkOverviewAggregator.safeAutoSelection(candidates: candidates, activityEntries: entries)
+        let selection = JunkOverviewAggregator.safeAutoSelection(
+            candidates: candidates,
+            activityEntries: entries,
+            now: now
+        )
         XCTAssertEqual(selection.count, 18)
         XCTAssertTrue(selection.allSatisfy { $0.group != .aiModels })
     }
 
     /// 无活动源 / 无活动时:safe 档全可选(p3 不再被保护),先检查仍绝不入选。
     func testSafeAutoSelectionWithoutActivityTakesAllSafe() {
-        let selection = JunkOverviewAggregator.safeAutoSelection(candidates: fixtureCandidates(), activityEntries: [])
+        let selection = JunkOverviewAggregator.safeAutoSelection(
+            candidates: fixtureCandidates(),
+            activityEntries: [],
+            now: now
+        )
         XCTAssertEqual(selection.count, 18) // 17 + p3
         XCTAssertTrue(selection.allSatisfy { $0.tier == .safe })
         XCTAssertEqual(selection.reduce(Int64(0)) { $0 + $1.bytes }, gb(19.62)) // 19.22 + 0.4
@@ -330,17 +350,21 @@ final class JunkOverviewTests: XCTestCase {
         let anySafe = try XCTUnwrap(candidates.first { $0.group == .globalToolCache })
         let anyCheck = try XCTUnwrap(candidates.first { $0.tier == .checkFirst && $0.group == .appCache })
 
-        XCTAssertTrue(CleanInUse.isSafeAutoSelectable(anySafe, entries: entries), "safe ∧ 非在用")
-        XCTAssertFalse(CleanInUse.isSafeAutoSelectable(p3, entries: entries), "safe ∧ 在用:挡下")
-        XCTAssertFalse(CleanInUse.isSafeAutoSelectable(anyCheck, entries: entries), "先检查 ∧ 非在用:挡下")
-        XCTAssertFalse(CleanInUse.isSafeAutoSelectable(m1, entries: entries), "先检查 ∧ 在用:挡下")
+        XCTAssertTrue(CleanInUse.isSafeAutoSelectable(anySafe, entries: entries, now: now), "safe ∧ 非在用")
+        XCTAssertFalse(CleanInUse.isSafeAutoSelectable(p3, entries: entries, now: now), "safe ∧ 在用:挡下")
+        XCTAssertFalse(CleanInUse.isSafeAutoSelectable(anyCheck, entries: entries, now: now), "先检查 ∧ 非在用:挡下")
+        XCTAssertFalse(CleanInUse.isSafeAutoSelectable(m1, entries: entries, now: now), "先检查 ∧ 在用:挡下")
 
         let aiSafe = cand("\(home)/.ollama/other-models", group: .aiModels, tier: .safe, bytes: 1)
         XCTAssertFalse(
-            CleanInUse.isSafeAutoSelectable(aiSafe, entries: [CleanActivityEntry(path: home, reasons: [.aiService])]),
+            CleanInUse.isSafeAutoSelectable(
+                aiSafe,
+                entries: [CleanActivityEntry(path: home, reasons: [.aiService])],
+                now: now
+            ),
             "第四路组感知:home 锚 .aiService 也要挡下 AI 组的 safe 档"
         )
-        XCTAssertTrue(CleanInUse.isSafeAutoSelectable(aiSafe, entries: []))
+        XCTAssertTrue(CleanInUse.isSafeAutoSelectable(aiSafe, entries: [], now: now))
     }
 
     /// 「safe 合计天然 = 一键可自动勾选的量」:总览 safe 段与一键自同谓词后,这不再
@@ -348,8 +372,12 @@ final class JunkOverviewTests: XCTestCase {
     func testOverviewSafeSegmentEqualsSafeAutoSelection() {
         let candidates = fixtureCandidates()
         let entries = fixtureActivity()
-        let overview = JunkOverviewAggregator.overview(candidates: candidates, activityEntries: entries)
-        let selection = JunkOverviewAggregator.safeAutoSelection(candidates: candidates, activityEntries: entries)
+        let overview = JunkOverviewAggregator.overview(candidates: candidates, activityEntries: entries, now: now)
+        let selection = JunkOverviewAggregator.safeAutoSelection(
+            candidates: candidates,
+            activityEntries: entries,
+            now: now
+        )
         XCTAssertEqual(overview.safeBytes, selection.reduce(Int64(0)) { $0 + $1.bytes })
     }
 

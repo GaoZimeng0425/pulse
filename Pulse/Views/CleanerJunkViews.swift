@@ -139,8 +139,10 @@ struct JunkListCard: View {
     private var groupsBody: some View {
         let filter = groupFilter.wrappedValue
         let byGroup = Dictionary(grouping: displayedCandidates, by: \.group)
-        // 活动条目每次渲染现查一次(判定永不缓存),行级原因复用同一份。
+        // 活动条目每次渲染现查一次(判定永不缓存),行级原因复用同一份;「现在」同理
+        // (项目产物的近期活动随时间变,p7-cleaner/11)。
         let activity = model.currentActivityEntries()
+        let now = Date().timeIntervalSince1970
         // 条目区两种形态并存:工具缓存这类组 = 每个条目一张独立小卡;按所有者聚合的组
         // (项目产物 / 卸载残留)= 项目大卡装卡内裸行子项(见 groupRows)。
         return LazyVStack(alignment: .leading, spacing: 18) {
@@ -148,17 +150,17 @@ struct JunkListCard: View {
                 // 下钻态:「‹ 总览」返回行顶替组头(标题 / 合计 / 全选安全项并入返回行,
                 // 不再另画组头)+ 该品类条目;排序沿用该组既有偏好。
                 let items = (byGroup[filter] ?? []).sortedForDisplay(by: sortMode(for: filter))
-                // 组选资格单出处(CleanInUse.isSafeAutoSelectable):先检查、在用项不参与。
-                let safeItems = items.filter { CleanInUse.isSafeAutoSelectable($0, entries: activity) }
+                // 组选资格单出处(CleanInUse.isSafeAutoSelectable):先检查、在用项、近期的项目产物不参与。
+                let safeItems = items.filter { CleanInUse.isSafeAutoSelectable($0, entries: activity, now: now) }
                 VStack(alignment: .leading, spacing: 4) {
                     drillBackRow(group: filter, items: items, safeItems: safeItems)
-                    groupRows(for: filter, items: items, activity: activity)
+                    groupRows(for: filter, items: items, activity: activity, now: now)
                 }
             } else {
                 ForEach(JunkGroup.allCases.filter { byGroup[$0] != nil }, id: \.self) { group in
                     let items = (byGroup[group] ?? []).sortedForDisplay(by: sortMode(for: group))
-                    // 组选口径同下钻分支:只吃 safe 非在用,组里没有可勾项就不出按钮。
-                    let safeItems = items.filter { CleanInUse.isSafeAutoSelectable($0, entries: activity) }
+                    // 组选口径同下钻分支:只吃有自动勾选资格的,组里没有可勾项就不出按钮。
+                    let safeItems = items.filter { CleanInUse.isSafeAutoSelectable($0, entries: activity, now: now) }
                     VStack(alignment: .leading, spacing: 4) {
                         groupHeader(group, items: items, safeItems: safeItems)
                             .id(group)
@@ -166,7 +168,7 @@ struct JunkListCard: View {
                                 // 轻桥定位高亮(p4-uninstaller/05):跳转落地闪一下,1.5s 自灭。
                                 flashGroup == group ? accent.opacity(0.12) : Color.clear
                             )
-                        groupRows(for: group, items: items, activity: activity)
+                        groupRows(for: group, items: items, activity: activity, now: now)
                     }
                 }
                 if byGroup[.projectArtifacts] == nil {
@@ -184,7 +186,8 @@ struct JunkListCard: View {
     @ViewBuilder private func groupRows(
         for group: JunkGroup,
         items: [JunkCandidate],
-        activity: [CleanActivityEntry]
+        activity: [CleanActivityEntry],
+        now: TimeInterval
     ) -> some View {
         if group.groupsByOwner {
             // 按所有者分子组(同 projectName 聚合;项目产物 = 项目,卸载残留 =
@@ -195,7 +198,7 @@ struct JunkListCard: View {
                 let nonInUse = projectGroup.items
                     .filter { model.inUseReasons(for: $0, entries: activity) == nil }
                 let autoSelectable = projectGroup.items
-                    .filter { CleanInUse.isSafeAutoSelectable($0, entries: activity) }
+                    .filter { CleanInUse.isSafeAutoSelectable($0, entries: activity, now: now) }
                 let allInUse = !projectGroup.items.isEmpty && nonInUse.isEmpty
                 // 收起态按「组/键」记:项目名与 bundle id 同名也不串。
                 let cardKey = group.rawValue + "/" + projectGroup.projectName

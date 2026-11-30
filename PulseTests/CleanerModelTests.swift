@@ -983,8 +983,9 @@ final class CleanerModelTests: XCTestCase {
     // MARK: 总览一键清理装配(p6-review-fixes 补口)
 
     /// Hero「一键清理 X 安全项」:默认全不勾;一键后 selection **恰好等于**
-    /// safeAutoSelection 的输出(safe ∧ 非在用——先检查与在用项永不在内,手勾的
-    /// 先检查项被替换掉 = 既有替换语义),随即进确认态、计划与勾选一致。
+    /// safeAutoSelection 的输出(有自动勾选资格:safe ∧ 非在用 ∧ 不在近期活动——先检查、
+    /// 在用项、近期的项目产物永不在内,手勾的先检查项被替换掉 = 既有替换语义),随即进
+    /// 确认态、计划与勾选一致。
     func testSelectAllSafeAndRequestCleanReplacesSelectionWithSafeAutoSelection() async throws {
         let activity = FakeCleanActivitySource(entries: [
             CleanActivityEntry(path: "/Users/dev/code/busy-app", reasons: [.terminal]),
@@ -997,6 +998,11 @@ final class CleanerModelTests: XCTestCase {
                 "Library/Caches/JetBrains": 5_400_000, // 先检查
                 "code/idle-app/node_modules": 8_000_000, // safe 项目产物
                 "code/busy-app/node_modules": 4_000_000, // safe 但项目在用
+            ],
+            // 产物自己的文件是旧的(不在近期活动,p7-cleaner/11):这里测的是在用那一层。
+            modifiedByDir: [
+                "code/idle-app/node_modules": 1_700_000_000,
+                "code/busy-app/node_modules": 1_700_000_000,
             ]
         ))
         model.startScan(using: fake, roots: ["/Users/dev"])
@@ -1014,7 +1020,8 @@ final class CleanerModelTests: XCTestCase {
 
         let expected = JunkOverviewAggregator.safeAutoSelection(
             candidates: model.candidates,
-            activityEntries: activity.entries
+            activityEntries: activity.entries,
+            now: Date().timeIntervalSince1970
         )
         XCTAssertEqual(
             Set(expected.map(\.path)),

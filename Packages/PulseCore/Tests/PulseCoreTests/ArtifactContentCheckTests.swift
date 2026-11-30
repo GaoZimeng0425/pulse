@@ -1,4 +1,5 @@
 @testable import PulseCore
+import PulseCoreTestSupport
 import XCTest
 
 /// 项目产物的内容检查(p7-cleaner/11):名字对上了还要看内容——三类拒绝(被仓库跟踪的文件、
@@ -77,7 +78,8 @@ final class ArtifactContentCheckTests: XCTestCase {
         out.map(\.ruleID)
     }
 
-    /// 探测的记录本:闭包要跨并发域,加锁写。
+    /// 探测的记录本(`@unchecked Sendable` 的前提:唯一可变状态 `storage` 由 `lock` 串行化,
+    /// 锁内无 await——探测闭包是 `@Sendable` 的,可能从并发域调进来)。
     private final class CallLog: @unchecked Sendable {
         private let lock = NSLock()
         private var storage: [String] = []
@@ -315,10 +317,25 @@ final class ArtifactContentCheckTests: XCTestCase {
         XCTAssertEqual(out.first?.rationale.hasSuffix("(产物目录没扫全,归「先检查」)"), true)
     }
 
-    /// 两边都没查完时,已经查出来的拒绝照样算数:不列,而不是落先检查。
+    /// 一边没查完、另一边查出了拒绝:拒绝照样算数——不列,而不是落「先检查」。三种组合各一例。
     func testRefusalBeatsAnUnfinishedCheck() {
-        let tree = root([project(nodeModulesChildren: [dir(".git", under: "/dev/proj/node_modules")])])
-        let out = match([tree], probe: makeProbe(children: ["/dev/proj/node_modules": nil]))
+        // 子树没扫全 + 顶层放着 .env。
+        var out = match(
+            [root([project(nodeModulesPartial: true)])],
+            probe: makeProbe(children: ["/dev/proj/node_modules": ["lodash", ".env"]])
+        )
+        XCTAssertEqual(ids(out), ["artifact.dist", "artifact.gradle-build"])
+
+        // 子树没扫全 + 被仓库跟踪。
+        out = match([root([project(nodeModulesPartial: true)])], probe: makeProbe(
+            repositories: ["/dev/proj": projectRepository],
+            files: ["/dev/proj/.git/index": Fixture.tracking(["node_modules/leftpad/index.js"])]
+        ))
+        XCTAssertEqual(ids(out), ["artifact.dist", "artifact.gradle-build"])
+
+        // 顶层读不了 + 里面有嵌套仓库。
+        let nested = root([project(nodeModulesChildren: [dir(".git", under: "/dev/proj/node_modules")])])
+        out = match([nested], probe: makeProbe(children: ["/dev/proj/node_modules": nil]))
         XCTAssertEqual(ids(out), ["artifact.dist", "artifact.gradle-build"])
     }
 

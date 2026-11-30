@@ -6,6 +6,8 @@ import PulseCore
 /// 弹系统管理员密码框的参数(目录枚举 / 已装清点 / 运行中应用 / 废纸篓清点 / 系统级条目
 /// 的授权通道)在这里默认给替身——测试不碰本机真 /Applications、系统的工作区应用列表、
 /// 真废纸篓、真目录树,也不提权。其余默认与 init 一致。
+/// 项目产物内容检查的探测也默认给替身(p7-cleaner/11):测试用的是假路径,真去读盘只会读出
+/// 「没查完」,产物全落「先检查」。要测内容检查本身的用例自己传。
 @MainActor
 extension CleanerModel {
     static func testing(
@@ -20,6 +22,7 @@ extension CleanerModel {
         scanCache: CleanScanResultStore? = nil,
         homeDirectory: String = NSHomeDirectory(),
         markerExists: @escaping (String) -> Bool = { FileManager.default.fileExists(atPath: $0) },
+        artifactContentProbe: ArtifactContentProbes = .nothingOnDisk,
         installedAppInventory: @escaping @Sendable ([SpaceNode], Bool, String) -> InstalledAppInventory = { _, _, _ in
             .complete([])
         },
@@ -41,6 +44,7 @@ extension CleanerModel {
             scanCache: scanCache,
             homeDirectory: homeDirectory,
             markerExists: markerExists,
+            artifactContentProbe: artifactContentProbe,
             installedAppInventory: installedAppInventory,
             runningApps: runningApps,
             trashInventory: trashInventory,

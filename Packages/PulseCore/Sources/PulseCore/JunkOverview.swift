@@ -92,10 +92,12 @@ public struct JunkOverview: Sendable, Equatable {
 
 public enum JunkOverviewAggregator {
     /// 候选 → 总览聚合。活动条目由调用方**当次现查**后传入(判定不缓存的纪律在调用侧);
-    /// 在用判定与清单行 / 删除计划同口径(`CleanInUse`,单出处)。
+    /// `now` 同理现传(项目产物的近期活动随时间变);在用判定与清单行 / 删除计划同口径
+    /// (`CleanInUse`,单出处)。
     public static func overview(
         candidates: [JunkCandidate],
-        activityEntries: [CleanActivityEntry]
+        activityEntries: [CleanActivityEntry],
+        now: TimeInterval
     ) -> JunkOverview {
         var rowList: [JunkOverviewGroupRow] = []
         for group in JunkGroup.allCases {
@@ -108,9 +110,10 @@ public enum JunkOverviewAggregator {
             for item in items {
                 // safe 段 = 自动勾选资格(单出处 `CleanInUse.isSafeAutoSelectable`,与一键/
                 // 组选同谓词——「safe 合计天然 = 一键可勾量」由同一函数保证,不再靠约定)。
-                // 谓词与在用互斥,前置不改变三段划分:safe∧非在用进绿段、其余在用(任意档)
-                // 进灰段、非在用的先检查进黄段。
-                if CleanInUse.isSafeAutoSelectable(item, entries: activityEntries) {
+                // 谓词与在用互斥,前置不改变三段划分:safe∧非在用∧非近期进绿段、其余在用
+                // (任意档)进灰段、剩下的进黄段——先检查档,和近 7 天有活动(或读不到变动时间)
+                // 的安全档项目产物(p7-cleaner/11:档位不变,但默认不勾,总览上算「要看一眼才能勾」的量)。
+                if CleanInUse.isSafeAutoSelectable(item, entries: activityEntries, now: now) {
                     safeBytes += item.bytes
                 } else if isInUse(item, entries: activityEntries) {
                     inUseBytes += item.bytes
@@ -147,15 +150,16 @@ public enum JunkOverviewAggregator {
         return candidates.filter { $0.group == group }
     }
 
-    /// 一键清理安全项(spec 定案 6):全部「可安全清理」且**非在用**的候选——
-    /// 判据单出处 `CleanInUse.isSafeAutoSelectable`(「先检查」档与在用保护项永不在内,
-    /// 与组头「全选安全项」、总览 safe 段同一谓词;删除侧另有 plan 二次判定兜底)。
-    /// 返回保持清单顺序。
+    /// 一键清理安全项(spec 定案 6):全部有自动勾选资格的候选——「可安全清理」且非在用、
+    /// 项目产物还要不在近期活动(p7-cleaner/11)。判据单出处 `CleanInUse.isSafeAutoSelectable`
+    /// (「先检查」档、在用保护项、近期的项目产物永不在内,与组头「全选安全项」、总览 safe 段
+    /// 同一谓词;删除侧另有 plan 二次判定兜底)。返回保持清单顺序。
     public static func safeAutoSelection(
         candidates: [JunkCandidate],
-        activityEntries: [CleanActivityEntry]
+        activityEntries: [CleanActivityEntry],
+        now: TimeInterval
     ) -> [JunkCandidate] {
-        candidates.filter { CleanInUse.isSafeAutoSelectable($0, entries: activityEntries) }
+        candidates.filter { CleanInUse.isSafeAutoSelectable($0, entries: activityEntries, now: now) }
     }
 
     // MARK: - 内部
