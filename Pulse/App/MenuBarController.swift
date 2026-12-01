@@ -52,8 +52,6 @@ final class MenuBarController: NSObject {
     /// 收起时刻:点状态按钮收面板时,面板失焦信号与按钮动作的先后不确定——
     /// 短窗内二次到达的点击视为「收下」而非「重开」,防收面板变成关了又开。
     private var closedAt: Date?
-    /// 菜单栏按钮外观的观察句柄(见 armMenuBarAppearanceObservation),随控制器存活。
-    private var menuBarAppearanceObservation: NSKeyValueObservation?
     /// 徽标当前墨色档(浅 / 深)与交图方式(模板图 / 保色位图):只为「变了才写一行
     /// 日志」而记(LogService 教训 ③:只记状态迁移,不记每一跳)。
     private var badgeColorScheme: ColorScheme?
@@ -109,8 +107,6 @@ final class MenuBarController: NSObject {
         let staticBadge = UserDefaults.standard.bool(forKey: "debug.staticBadge")
         badgeDisplay.start() // 徽标观察自续环(幂等;原 MenuBarLoadLabel.task 迁居)
         if !staticBadge {
-            // 先观察后首画:按钮进菜单栏后外观才定,那一下的变化不能漏。
-            armMenuBarAppearanceObservation()
             updateBadgeImage()
             armBadgeObservation()
         }
@@ -178,6 +174,12 @@ final class MenuBarController: NSObject {
 
     // MARK: - 徽标
 
+    /// 重画徽标并写回按钮。**不要给状态项按钮挂外观观察(effectiveAppearance 的 KVO)
+    /// 再回头调本函数**:给按钮设图——哪怕命中缓存、是同一张 NSImage——AppKit 也会重新
+    /// 量状态项宽度、重排并重拍菜单栏快照,而这一轮会再触发按钮的 effectiveAppearance
+    /// 观察。2026-11-29 加过一个这样的观察,自激成死循环,Pulse 主线程恒占满一核约
+    /// 40 小时(2026-12-01 采样定谳)后删除。外观变化的重画只走
+    /// AppleInterfaceThemeChangedNotification(见 armNotificationObservers)。
     private func updateBadgeImage() {
         let contents = MenuBarBadgeComposer.compose(
             MenuBarBadgeConfiguration(rawValue: badgeConfigRaw) ?? .default,
@@ -217,20 +219,10 @@ final class MenuBarController: NSObject {
         appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
     }
 
-    /// 按钮外观变化(系统外观切换 / 按钮进菜单栏)→ 徽标重画,只影响保色位图的墨色档。
-    /// KVO 观察按钮自己的 effectiveAppearance(macOS 11 起可用;Big Sur 会在外观没真变
-    /// 时也响),重画幂等——档位不变 → 缓存命中同一张图,系统零重绘。模板图的颜色由
-    /// 系统在绘制时填,换壁纸不需要 app 重画。
-    private func armMenuBarAppearanceObservation() {
-        guard let button = statusItem.button else { return }
-        menuBarAppearanceObservation = button.observe(\.effectiveAppearance) { [weak self] _, _ in
-            Task { @MainActor in self?.updateBadgeImage() }
-        }
-    }
-
     /// 徽标观察自续环:显示快照真变才换图(旧标签的 SwiftUI 属性图依赖换成
     /// 显式 onChange 重挂,与 MenuBarBadgeDisplayModel.arm 同构;值不变时渲染
-    /// 器缓存返回同一 NSImage 实例,系统零重绘)。
+    /// 器缓存返回同一 NSImage 实例——省的只是渲染,设回按钮这一步 AppKit 照样重排,
+    /// 见 updateBadgeImage)。
     private func armBadgeObservation() {
         withObservationTracking {
             _ = badgeDisplay.data
@@ -313,8 +305,9 @@ final class MenuBarController: NSObject {
                 }
             }
         }
-        // 系统外观切换 → 徽标重画:按钮外观的 KVO 之外再兜一手(只影响保色位图的墨色
-        // 档,见 isDarkMenuBar;渲染缓存键含外观,档位不变命中无损)。
+        // 系统外观切换 → 徽标重画(只影响保色位图的墨色档,见 isDarkMenuBar;渲染缓存键含
+        // 外观,档位不变命中无损)。这是外观变化唯一的重画入口——别再给按钮挂外观观察,
+        // 原因见 updateBadgeImage。
         DistributedNotificationCenter.default().addObserver(
             forName: Notification.Name("AppleInterfaceThemeChangedNotification"),
             object: nil,
