@@ -25,7 +25,11 @@ INSTALL_PATH="/Applications/$APP_NAME.app"
 # (蓝牙/通知/音频捕获逐个允许),助手也要重新批准一次——记档的一次性成本。
 # 证书过期预警:探针顺带检查剩余有效期(<30 天响亮警告)。
 # 显式逃生口(临时 ad-hoc,助手将无法运行):PULSE_SIGNING_IDENTITY=-
-SIGNING_IDENTITY="${PULSE_SIGNING_IDENTITY:-Apple Development}"
+# 默认身份写全名(2026-12-08 用户拍板):钥匙串里有多张 Apple Development 证书(其他项目
+# 在用,不删),泛名「Apple Development」让 codesign 报二义拒签。个人项目统一用 gmail 账号
+# 这张(团队 YHT8FN67G3,与 project.yml Debug 的 DEVELOPMENT_TEAM 同一身份);全名续签不变,
+# 不用指纹——指纹一年一换。
+SIGNING_IDENTITY="${PULSE_SIGNING_IDENTITY:-Apple Development: gaozimeng0425@gmail.com (4PL2C7UG9F)}"
 if [ "$SIGNING_IDENTITY" != "-" ]; then
   probe=$(mktemp) && printf 'probe' > "$probe"
   if ! codesign -f -s "$SIGNING_IDENTITY" "$probe" >/dev/null 2>&1; then
@@ -37,8 +41,9 @@ if [ "$SIGNING_IDENTITY" != "-" ]; then
     exit 1
   fi
   rm -f "$probe"
-  # 过期预警:证书链里找 Apple Development 的剩余天数(<30 天警告)。
-  expiry=$(security find-certificate -a -c "Apple Development" -p login.keychain-db 2>/dev/null \
+  # 过期预警:查**所用这张**证书的剩余天数(<30 天警告)。按签名身份名查,
+  # 泛名会命中多张、openssl 只读第一张——可能报的是别人的证书。
+  expiry=$(security find-certificate -c "$SIGNING_IDENTITY" -p login.keychain-db 2>/dev/null \
     | openssl x509 -noout -enddate 2>/dev/null | cut -d= -f2)
   # openssl 的到期日是英文月份(「Nov 19 06:02:40 2027 GMT」):解析必须钉 C locale——
   # 中文系统下 %b 只认「11月」,解析失败曾被当成 0(1970 年)算出「剩 -20783 天」。
