@@ -181,13 +181,22 @@ public enum CleanFixture {
         )
     }
 
+    /// `dataless` = iCloud 仅云端目录(SF_DATALESS);引擎不得下潜(打开即触发回源下载)。
     public static func directory(
         _ name: String,
         device: UInt32 = 16_777_229,
         fileID: UInt64,
+        dataless: Bool = false,
         modified: Double? = directoryModified
     ) -> FsEntrySnapshot {
-        FsEntrySnapshot(name: name, kind: .directory, deviceID: device, fileID: fileID, modifiedEpoch: modified)
+        FsEntrySnapshot(
+            name: name,
+            kind: .directory,
+            deviceID: device,
+            fileID: fileID,
+            isDataless: dataless,
+            modifiedEpoch: modified
+        )
     }
 
     public static func symlink(_ name: String) -> FsEntrySnapshot {

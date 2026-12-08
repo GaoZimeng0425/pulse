@@ -32,7 +32,7 @@ public struct FsEntrySnapshot: Sendable, Equatable {
     /// 口径并在节点上如实标记——绝不伪造 0(CODING_STANDARDS 防御性数据纪律)。
     public var reclaimableSize: Int64?
     public var linkCount: UInt32
-    /// SF_DATALESS(iCloud 仅云端壳)。getattrlistbulk 不触发回源;计数上屏提示(03 票)。
+    /// SF_DATALESS(iCloud 仅云端壳)。读父目录条目不触发回源,但对壳**目录**本身 open/枚举会触发下载——引擎不下潜;计数上屏提示(03 票)。
     public var isDataless: Bool
     /// ATTR_CMN_MODTIME(秒,含小数纳秒;05 票项目年龄口径)。nil = 文件系统没给,
     /// 不参与年龄聚合(不伪造)。**目录自身的 mtime 不进年龄**(重装依赖会刷它)——

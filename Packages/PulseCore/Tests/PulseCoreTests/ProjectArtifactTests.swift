@@ -330,8 +330,10 @@ final class ProjectArtifactTests: XCTestCase {
         ])
         let root = dir("dev", under: "/", children: [project, markerless])
         func hit(_ files: Set<String>, extensions: Set<String> = []) -> Set<String> {
-            Set(match(in: [root], roots: ["/dev"], files: files, extensions: { _ in extensions })
-                .filter { $0.path.hasPrefix("/dev/proj") }.map(\.ruleID))
+            Set(
+                match(in: [root], roots: ["/dev"], files: files, extensions: { _ in extensions })
+                    .filter { $0.path.hasPrefix("/dev/proj") }.map(\.ruleID)
+            )
         }
         // 什么工程文件都没有:proj 里一种都不认。
         XCTAssertEqual(hit([]), [])

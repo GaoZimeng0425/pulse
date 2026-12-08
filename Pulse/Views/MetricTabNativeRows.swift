@@ -90,13 +90,15 @@ struct MetricTabNativeRows {
                 expandedContent: { spec.expandedContent(group) }
             )
             let compact = isCompact
-            rows.append(isExpanded
-                ? row(kind: "\(id)-row-expanded", height: .measured(key: "\(id)-x-\(group.id)")) {
-                    cell.rankingRowSlice(compact: compact)
-                }
-                : row(kind: "\(id)-row", height: .uniform) {
-                    cell.rankingRowSlice(compact: compact)
-                })
+            rows.append(
+                isExpanded
+                    ? row(kind: "\(id)-row-expanded", height: .measured(key: "\(id)-x-\(group.id)")) {
+                        cell.rankingRowSlice(compact: compact)
+                    }
+                    : row(kind: "\(id)-row", height: .uniform) {
+                        cell.rankingRowSlice(compact: compact)
+                    }
+            )
         }
         rows += showAllRows(id: id, total: spec.groups.count, action: spec.overflow)
         rows.append(footerRow(id: id, footnote: nil, bottomGap: bottomGap))

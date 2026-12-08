@@ -222,8 +222,10 @@ final class SMC {
         switch val.dataType {
         case "ui8 ": return Double(val.bytes[0])
         case "ui16": return Double(UInt16(val.bytes[0]) << 8 | UInt16(val.bytes[1]))
-        case "ui32": return Double(UInt32(val.bytes[0]) << 24 | UInt32(val.bytes[1]) << 16 | UInt32(val.bytes[2]) << 8 |
-                UInt32(val.bytes[3]))
+        case "ui32": return Double(
+                UInt32(val.bytes[0]) << 24 | UInt32(val.bytes[1]) << 16 | UInt32(val.bytes[2]) << 8 |
+                    UInt32(val.bytes[3])
+            )
         case "sp78": return Double(Int(val.bytes[0]) * 256 + Int(val.bytes[1])) / 256
         case "sp87": return Double(Int(val.bytes[0]) * 256 + Int(val.bytes[1])) / 128
         case "sp96": return Double(Int(val.bytes[0]) * 256 + Int(val.bytes[1])) / 64

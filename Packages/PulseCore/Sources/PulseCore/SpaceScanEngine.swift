@@ -468,6 +468,14 @@ private final class ScanCore: @unchecked Sendable {
                     continue
                 }
                 dirStats.directories += 1
+                if entry.isDataless {
+                    // iCloud 仅云端目录:打开即触发回源下载,枚举线程在内核里干等到下完
+                    // (2026-12-08 实案:扫描停在 Mobile Documents 的壳目录上,后台在下载)。
+                    // 不下潜,并入 iCloud 壳计数;壳不占本地空间,不进树无字节可漏。
+                    dirStats.datalessFiles += 1
+                    node.datalessCount += 1
+                    continue
+                }
                 childDirs.append(childDisplay)
                 childJobs.append(PendingDir(
                     path: childPath,

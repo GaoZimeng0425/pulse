@@ -248,8 +248,10 @@ final class AgentSessionModelTests: XCTestCase {
     }
 
     private func makeEntry(_ pid: pid_t, startedAtMs: Double, cwd: String = "/Users/x/pulse") -> Data {
-        Data(#"{"pid":\#(pid),"sessionId":"s\#(pid)","cwd":"\#(cwd)","startedAt":\#(startedAtMs),"status":"busy"}"#
-            .utf8)
+        Data(
+            #"{"pid":\#(pid),"sessionId":"s\#(pid)","cwd":"\#(cwd)","startedAt":\#(startedAtMs),"status":"busy"}"#
+                .utf8
+        )
     }
 
     func testCatalogBuildsRowsForAliveInstancesNewestFirst() {

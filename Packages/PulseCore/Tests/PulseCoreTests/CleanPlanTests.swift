@@ -135,8 +135,10 @@ final class CleanPlanTests: XCTestCase {
         for c in candidates {
             selection.set(c, selected: true)
         }
-        let full = Set(CleanPlan.make(selection: selection, candidates: candidates, excludedPathPrefixes: []).items
-            .map(\.path))
+        let full = Set(
+            CleanPlan.make(selection: selection, candidates: candidates, excludedPathPrefixes: []).items
+                .map(\.path)
+        )
         for prefixes in [
             ["/Users/t/Library"],
             ["/Users/t/.npm"],
@@ -151,8 +153,10 @@ final class CleanPlanTests: XCTestCase {
             ).items.map(\.path))
             XCTAssertTrue(narrowed.isSubset(of: full), "排除 \(prefixes) 让计划多出了项")
         }
-        XCTAssertTrue(CleanPlan.make(selection: selection, candidates: candidates, excludedPathPrefixes: ["/Users/t"])
-            .isEmpty)
+        XCTAssertTrue(
+            CleanPlan.make(selection: selection, candidates: candidates, excludedPathPrefixes: ["/Users/t"])
+                .isEmpty
+        )
     }
 
     // MARK: 执行

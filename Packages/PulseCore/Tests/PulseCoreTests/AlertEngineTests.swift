@@ -109,10 +109,14 @@ final class AlertEngineTests: XCTestCase {
         let inBand = Int64(22 * 1_073_741_824)
 
         XCTAssertNil(engine.record(.disk(availableBytes: breach), now: t0, settings: settings).only)
-        XCTAssertNil(engine.record(.disk(availableBytes: inBand), now: t0.addingTimeInterval(30), settings: settings)
-            .only)
-        XCTAssertNil(engine.record(.disk(availableBytes: breach), now: t0.addingTimeInterval(60), settings: settings)
-            .only)
+        XCTAssertNil(
+            engine.record(.disk(availableBytes: inBand), now: t0.addingTimeInterval(30), settings: settings)
+                .only
+        )
+        XCTAssertNil(
+            engine.record(.disk(availableBytes: breach), now: t0.addingTimeInterval(60), settings: settings)
+                .only
+        )
         let events = engine.record(.disk(availableBytes: breach), now: t0.addingTimeInterval(90), settings: settings)
         XCTAssertTrue(events.isEmpty, "带内打断连续计数:重计后仅 2 次,不触发")
     }

@@ -84,8 +84,7 @@ final class GroupingPipelineTests: XCTestCase {
             RawProcess(
                 pid: 128,
                 parentPID: 1,
-                executablePath:
-                "/System/Library/CoreServices/WindowServer.app/Contents/MacOS/WindowServer",
+                executablePath: "/System/Library/CoreServices/WindowServer.app/Contents/MacOS/WindowServer",
                 cpuTimeNanoseconds: windowServerCPU,
                 physicalFootprintBytes: 90_000_000
             )
