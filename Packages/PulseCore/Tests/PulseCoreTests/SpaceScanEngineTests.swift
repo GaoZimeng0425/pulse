@@ -270,6 +270,29 @@ final class SpaceScanEngineTests: XCTestCase {
         XCTAssertEqual(result.trees[0].fileCount, 1)
     }
 
+    /// dataless 目录(iCloud 仅云端):不下潜——对它 open/getattrlistbulk 会让系统先从 iCloud
+    /// 回源下载整个目录,扫描线程在内核里干等(2026-12-08 实案:6 个枚举线程全卡在
+    /// Mobile Documents 的 .swiftpm 壳目录上,进度停住且后台在下载)。计目录数与壳计数。
+    func testDatalessDirectoryNotDescended() async {
+        let fs = FakeCleanDirectoryEnumerator(listings: [
+            "/r": .entries([
+                CleanFixture.file("local.bin", allocated: 64, reclaimable: 64),
+                CleanFixture.directory("App.swiftpm", fileID: 51, dataless: true),
+            ]),
+            "/r/App.swiftpm": .entries([CleanFixture.file("Package.swift", allocated: 4096, reclaimable: 4096)]),
+        ])
+        let result = await engine.scan(SpaceScanOptions(roots: ["/r"]), using: fs)
+
+        let requests = await fs.requestedPathCount("/r/App.swiftpm")
+        XCTAssertEqual(requests, 0, "仅云端目录不得枚举(会触发 iCloud 下载)")
+        XCTAssertEqual(result.stats.directories, 1)
+        XCTAssertEqual(result.stats.datalessFiles, 1, "壳目录并入 iCloud 壳计数")
+        XCTAssertEqual(result.trees[0].datalessCount, 1)
+        XCTAssertEqual(result.trees[0].fileCount, 1)
+        XCTAssertEqual(result.trees[0].accountedBytes, 64)
+        XCTAssertTrue(result.ledger.isEmpty, "跳过壳目录不是错误")
+    }
+
     // MARK: 文件节点不进树(p4-cleaner/04 内存量级:全卷 340 万项全量驻留 ≈900 MB)
 
     /// `retainFileNodes: false`:树里只剩目录节点,目录上的计数与字节与全量树逐位相同。
