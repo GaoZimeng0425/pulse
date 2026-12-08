@@ -13,14 +13,18 @@ final class LiveDiskSourceSmokeTests: XCTestCase {
         guard let reading = DiskCapacity.make(from: raw) else {
             throw XCTSkip("非现代 APFS 系统/数据卷组:容量读数 nil 口径,跳过")
         }
-        print("[smoke] disk 容量: 卷名=\(reading.volumeName ?? "—")"
-            + " 总量=\(PulseFormat.diskCapacity(reading.containerTotalBytes))"
-            + " 已用=\(PulseFormat.diskCapacity(reading.containerUsedBytes))"
-            + " 实际可用=\(reading.availableForImportantUsageBytes.map { PulseFormat.diskCapacity(UInt64(max(0, $0))) } ?? "—")"
-            + " 可清除=\(reading.purgeableBytes.map { PulseFormat.diskCapacity(UInt64($0)) } ?? "—")")
-        print("[smoke] disk 明细: " +
-            ([reading.dataVolume] + reading.otherVolumes + [reading.unaccounted].compactMap(\.self))
-            .map { "\($0.label)=\(PulseFormat.diskCapacity($0.usedBytes))" }.joined(separator: " "))
+        print(
+            "[smoke] disk 容量: 卷名=\(reading.volumeName ?? "—")"
+                + " 总量=\(PulseFormat.diskCapacity(reading.containerTotalBytes))"
+                + " 已用=\(PulseFormat.diskCapacity(reading.containerUsedBytes))"
+                + " 实际可用=\(reading.availableForImportantUsageBytes.map { PulseFormat.diskCapacity(UInt64(max(0, $0))) } ?? "—")"
+                + " 可清除=\(reading.purgeableBytes.map { PulseFormat.diskCapacity(UInt64($0)) } ?? "—")"
+        )
+        print(
+            "[smoke] disk 明细: " +
+                ([reading.dataVolume] + reading.otherVolumes + [reading.unaccounted].compactMap(\.self))
+                .map { "\($0.label)=\(PulseFormat.diskCapacity($0.usedBytes))" }.joined(separator: " ")
+        )
         // 核心不变式在真实数据上成立(petal 同款断言)。
         XCTAssertEqual(reading.accountedBytes, reading.containerUsedBytes, "各卷之和 + 其他卷 == 容器总量(真机)")
         // 实际可用必须为正(Finder「可用」口径)。

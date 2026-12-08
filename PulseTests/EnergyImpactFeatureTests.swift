@@ -29,8 +29,10 @@ final class EnergyImpactFeatureTests: XCTestCase {
             (769, "sentineld_helper", 3675.54),
             (415, "WindowServer", 1656.98),
         ]
-        let byName = Dictionary(uniqueKeysWithValues: EnergyImpactFeature.aggregate(samples)
-            .map { ($0.name, $0.impact) })
+        let byName = Dictionary(
+            uniqueKeysWithValues: EnergyImpactFeature.aggregate(samples)
+                .map { ($0.name, $0.impact) }
+        )
         XCTAssertNil(byName["ALL_TASKS"])
         XCTAssertNil(byName["DEAD_TASKS"])
         XCTAssertEqual(byName["sentineld_helper"] ?? 0, 3675.54, accuracy: 0.001)

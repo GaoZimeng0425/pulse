@@ -259,9 +259,11 @@ final class AppVolumeFeatureTests: XCTestCase {
         // 重拖 = 清失败账重试,新管线成功,行错误消失(drain 到错误真被
         // finishBuild 清掉,started 置位与回主线程清错之间有窗口)。
         feature.setVolume(0.6, for: "com.apple.Music")
-        await waitUntil(engine.madePipelines.count == 2
-            && engine.madePipelines.last?.started == true
-            && feature.entries.first { $0.id == "com.apple.Music" }?.error == nil)
+        await waitUntil(
+            engine.madePipelines.count == 2
+                && engine.madePipelines.last?.started == true
+                && feature.entries.first { $0.id == "com.apple.Music" }?.error == nil
+        )
         XCTAssertTrue(engine.madePipelines.last?.started == true)
     }
 

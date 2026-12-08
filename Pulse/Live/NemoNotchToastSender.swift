@@ -55,8 +55,10 @@ struct LiveNemoNotchToastSender: NemoNotchToastSending {
 
     /// 读端口与令牌文件。端口文件缺失/非数字 → 回落 45831;令牌整文件读入后
     /// 去首尾空白(等价契约 shell 示例的 `$(cat ...)`,HTTP 头不容换行)。
-    static func readEndpoint(directory: URL = FileManager.default.homeDirectoryForCurrentUser
-        .appendingPathComponent(".NemoNotch", isDirectory: true)) -> Endpoint {
+    static func readEndpoint(
+        directory: URL = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent(".NemoNotch", isDirectory: true)
+    ) -> Endpoint {
         let portText = (try? String(contentsOf: directory.appendingPathComponent("hook-port"), encoding: .utf8))?
             .trimmingCharacters(in: .whitespacesAndNewlines)
         let port = portText.flatMap { Int($0) } ?? fallbackPort

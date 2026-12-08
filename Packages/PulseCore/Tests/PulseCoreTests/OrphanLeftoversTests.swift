@@ -77,8 +77,10 @@ final class OrphanLeftoversTests: XCTestCase {
             home + "/Library/Logs/com.qq.orphan",
             home + "/Library/Saved Application State/com.qq.orphan.savedState",
         ], "同 app 三域全收;.savedState 剥尾后仍是同一 bundle id")
-        XCTAssertTrue(qq
-            .allSatisfy { $0.tier == .safe && $0.ruleID == "app-orphan" && $0.group == .uninstallLeftovers })
+        XCTAssertTrue(
+            qq
+                .allSatisfy { $0.tier == .safe && $0.ruleID == "app-orphan" && $0.group == .uninstallLeftovers }
+        )
         XCTAssertEqual(qq.first?.title, "com.qq.orphan", "行标题 = 目录原名(区分 savedState 行)")
         XCTAssertEqual(qq.map(\.newestChangeEpoch), qq.map(\.newestChangeEpoch), "子树最新变动带出")
     }

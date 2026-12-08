@@ -355,8 +355,7 @@ final class GroupingEngineTests: XCTestCase {
             RawProcess(
                 pid: 21,
                 parentPID: 1,
-                executablePath:
-                "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swift-frontend",
+                executablePath: "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swift-frontend",
                 argv: ["swift-frontend", "-module-name", "octok", octokRoot + "/Sources/main.swift"],
                 cwd: "/tmp",
                 physicalFootprintBytes: 200_000_000

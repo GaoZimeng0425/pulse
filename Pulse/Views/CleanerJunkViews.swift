@@ -291,13 +291,15 @@ struct JunkListCard: View {
 
     /// 项目产物组的空态(05):没配扫描根时给一条去设置的引导,不硬造空组。
     private var scanRootsHint: some View {
-        Text(model.hasScanRoots
-            ? "项目产物:配置的扫描根在本次扫描里没有找到产物目录。"
-            : "项目产物:还没配置项目目录——设置 → 清理,勾选常见开发目录或自添(与归组的项目根互不影响)。")
-            .font(.system(size: 11))
-            .foregroundStyle(.tertiary)
-            .padding(.top, 6)
-            .padding(.horizontal, CleanerListMetrics.rowInset)
+        Text(
+            model.hasScanRoots
+                ? "项目产物:配置的扫描根在本次扫描里没有找到产物目录。"
+                : "项目产物:还没配置项目目录——设置 → 清理,勾选常见开发目录或自添(与归组的项目根互不影响)。"
+        )
+        .font(.system(size: 11))
+        .foregroundStyle(.tertiary)
+        .padding(.top, 6)
+        .padding(.horizontal, CleanerListMetrics.rowInset)
     }
 
     /// 卸载残留没检测时的如实说明(p5-cleaner/02:「没查」≠「查了没有」——后者按空态
@@ -425,11 +427,13 @@ struct JunkListCard: View {
                     // 卸载残留:显示名 = bundle id 尾段(spec §11),全 id 进 meta 区分同尾段的 app。
                     // 项目产物:显示名 = 父目录完整路径的末段,全路径进 meta 区分同名目录
                     // (cleaner-junk-card-fixes/02)。
-                    Text(isUninstallLeftovers
-                        ? OrphanLeftoverDetector.displayName(ofBundleID: projectGroup.projectName)
-                        : (projectGroup.projectName as NSString).lastPathComponent)
-                        .font(.system(size: 14.5, weight: .bold))
-                        .lineLimit(1)
+                    Text(
+                        isUninstallLeftovers
+                            ? OrphanLeftoverDetector.displayName(ofBundleID: projectGroup.projectName)
+                            : (projectGroup.projectName as NSString).lastPathComponent
+                    )
+                    .font(.system(size: 14.5, weight: .bold))
+                    .lineLimit(1)
                     Text(projectMeta(projectGroup))
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
@@ -486,11 +490,13 @@ struct JunkListCard: View {
             HStack(spacing: 8) {
                 ProgressView()
                     .controlSize(.small)
-                Text(model.runningNeedsAuthorization
-                    ? "正在移入废纸篓…出现密码框时请输入系统管理员密码(完成后才可退出 app)"
-                    : "正在移入废纸篓…(完成后才可退出 app)")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
+                Text(
+                    model.runningNeedsAuthorization
+                        ? "正在移入废纸篓…出现密码框时请输入系统管理员密码(完成后才可退出 app)"
+                        : "正在移入废纸篓…(完成后才可退出 app)"
+                )
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 10)
@@ -538,12 +544,14 @@ struct JunkListCard: View {
                     Image(systemName: "checkmark.circle.fill")
                         .font(.system(size: IconSize.inline, weight: .medium))
                         .foregroundStyle(Surface.positive)
-                    Text(report.failed.isEmpty
-                        ? "已移入废纸篓 \(report.recycled.count) 项 · 释放 \(PulseFormat.memory(UInt64(max(0, report.freedBytes))))"
-                        :
-                        "已移入废纸篓 \(report.recycled.count) 项 · 释放 \(PulseFormat.memory(UInt64(max(0, report.freedBytes)))) · \(report.failed.count) 项失败")
-                        .font(.system(size: 12, weight: .medium))
-                        .monospacedDigit()
+                    Text(
+                        report.failed.isEmpty
+                            ? "已移入废纸篓 \(report.recycled.count) 项 · 释放 \(PulseFormat.memory(UInt64(max(0, report.freedBytes))))"
+                            :
+                            "已移入废纸篓 \(report.recycled.count) 项 · 释放 \(PulseFormat.memory(UInt64(max(0, report.freedBytes)))) · \(report.failed.count) 项失败"
+                    )
+                    .font(.system(size: 12, weight: .medium))
+                    .monospacedDigit()
                     Spacer()
                     Button("知道了") {
                         model.dismissCleanReport()

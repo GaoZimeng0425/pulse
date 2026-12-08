@@ -157,8 +157,10 @@ final class CleanSystemTrashTests: XCTestCase {
 
         let first = await CleanRunner.run(
             plan,
-            using: FakeCleanTrashExecutor(pathStates: [changed: .present(modifiedEpoch: CleanFixture
-                    .directoryModified + 60)]),
+            using: FakeCleanTrashExecutor(pathStates: [changed: .present(
+                modifiedEpoch: CleanFixture
+                    .directoryModified + 60
+            )]),
             systemTrash: mover, requesterUID: uid
         )
         let report = try XCTUnwrap(completedReport(first))
