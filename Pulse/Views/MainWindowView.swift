@@ -67,7 +67,10 @@ struct MainWindowView: View {
 
     var body: some View {
         @Bindable var model = model
-        return Group {
+        // 外壳必须是真容器(VStack),不能是 Group:挂在 Group 上的修饰符会复制到每个分支,
+        // 进出清理页 = 整套 .toolbar 卸下重装(药丸条重建、切换动画丢失,2026-12-14 探针实证),
+        // onAppear / onDisappear 也随之重跑(AI 清理桥摘了又挂)。
+        return VStack(spacing: 0) {
             if tabSelection.current == .cleaner {
                 // 清理页(p4-uninstaller/08 后续):列表区自己滚 + 合计条钉底,
                 // 不进外层页面滚动(嵌套滚动 = 按钮跟着内容滚走,用户实报)。
