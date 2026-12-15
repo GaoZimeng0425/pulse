@@ -1,0 +1,196 @@
+name: Build and Release
+
+# 发版流水线(2026-12-15):推 main 即自动构建 DMG、发 GitHub Release。
+# 骨架参考 NemoNotch 的 .github/workflows/release.yml——版本号构建时注入、CI 保持 ad-hoc、
+# 同一 tag 重跑幂等。下面三处按本项目口径不同:
+#   ① 触发 = 推 main(NemoNotch 是推 v* tag)。Pulse 的 main 只在明确发版时才 fast-forward
+#      推进(.githooks/pre-merge-commit 禁止在 main 上产生 merge 提交),推 main 本身就是
+#      发版动作,不再多一步打 tag。
+#   ② 版本号取 project.yml 的 MARKETING_VERSION:工程文件由它生成,它是版本号的单一出处;
+#      tag 与 release 都叫 v<版本>。
+#   ③ 只出 arm64(NemoNotch 出双架构)。Pulse arm64-only,见 Packages/PulseCore/Sources/PulseCore/
+#      BatteryModel.swift 满充容量回退链处的注释。
+# 签名是 ad-hoc,与 NemoNotch 的 CI 口径一致(没有公证的自签在 Gatekeeper 面前与 ad-hoc 等价)。
+# 代价:发布包里的特权助手 pulse-helper 起不来——macOS 26 的 Launch Constraint 要求签名里带
+# 开发者团队身份,ad-hoc 没有(AGENTS.md「构建与测试 → 发布签名」)。只影响依赖助手的每进程
+# 能耗,其余功能不受影响;自己装机照旧走 scripts/build.sh(带 Apple Development 签名)。
+#
+# 发不发版只看 ref:refs/heads/main 才建 tag、发 release;手动触发(workflow_dispatch)选别的
+# 分支一律只构建、把 DMG 传成构建产物——改了打包步骤或 Xcode 版本后先这样空跑。GitHub 规定
+# workflow_dispatch 只对「默认分支上已存在、且至少跑过一次」的 workflow 开放,所以手动空跑
+# 要等第一次发版之后才可用:gh workflow run release.yml --ref develop
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# 最小权限:只有发版那一步(softprops/action-gh-release)需要写权限——建 tag、建 release、
+# 传附件;checkout 只读。不碰 PR / issues / packages / deployments。
+permissions:
+  contents: write
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  release:
+    # xcode-27 镜像(macOS 27 / arm64),自带 Xcode 27.2(27B52)——与本地开发机同一版编译器,
+    # 不存在「本机编得过、CI 编不过」的工具链差。镜像默认选中的是 27.1,下面显式选 27.2。
+    # 本地 Xcode 升级后同步改 Select Xcode 那一步;镜像里的版本清单见
+    # github.com/actions/runner-images 的 images/macos/xcode-27-arm64-Readme.md。
+    runs-on: xcode-27
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # 发版守卫要查「同名 tag 是否已存在」;浅克隆不带 tag。
+          fetch-depth: 0
+
+      - name: Select Xcode 27.2
+        run: |
+          sudo xcode-select -s /Applications/Xcode_27.2.app
+          xcodebuild -version
+
+      # 两个 SPM 可执行(swift build 只编宿主架构)必须与 app 同架构,所以 runner 必须是
+      # arm64;换镜像标签时这一步把错架构拦在构建之前。
+      - name: Assert runner is arm64
+        run: |
+          arch="$(uname -m)"
+          [ "$arch" = "arm64" ] || { echo "::error::runner 架构是 $arch,应为 arm64——app 与两个 SPM 可执行会架构不一致"; exit 1; }
+
+      - name: Read version from project.yml
+        id: version
+        run: |
+          # 只认三段数字:tag 固定是 vX.Y.Z,与版本排序、发版脚本的惯例一致。
+          version="$(sed -nE 's/^[[:space:]]*MARKETING_VERSION:[[:space:]]*"([0-9]+\.[0-9]+\.[0-9]+)".*/\1/p' project.yml | head -n 1)"
+          if [ -z "$version" ]; then
+            echo "::error::project.yml 里读不到 MARKETING_VERSION(应形如 MARKETING_VERSION: \"0.1.0\")"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+          echo "dmg=build/Pulse-$version-arm64.dmg" >> "$GITHUB_OUTPUT"
+          echo "==> 版本 $version,tag v$version"
+
+      # 版本号没抬就推 main = 同名 tag 已指向别的提交。不拦的话 action-gh-release 会把新产物
+      # 覆盖到旧 release 的同名附件上——同一个版本号、两份不同的二进制。同一提交的重跑放行
+      # (构建中途失败、修完环境重跑不需要抬号),附件原样覆盖。
+      - name: Refuse to publish an already-tagged version
+        if: github.ref == 'refs/heads/main'
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          existing="$(git rev-parse -q --verify "refs/tags/$TAG^{commit}" || true)"
+          if [ -z "$existing" ]; then
+            echo "==> $TAG 尚不存在,继续"
+          elif [ "$existing" = "$GITHUB_SHA" ]; then
+            echo "==> $TAG 已指向本次提交:同一提交的重跑,附件覆盖同名 release"
+          else
+            echo "::error::$TAG 已存在且指向另一个提交($existing)——版本号没改。先在 project.yml 抬 MARKETING_VERSION,合进 develop 后再推 main。"
+            exit 1
+          fi
+
+      - name: Build (Release, signing off)
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: |
+          # 与 scripts/build.sh 同款:构建侧关签名(CI 里没有证书),产物由后面统一 ad-hoc 重签。
+          # MARKETING_VERSION 显式注入、不信 pbxproj 里的值:tag 取自 project.yml,这样包内
+          # 版本号与 tag 必然一致。构建号用 run_number(单调递增)。
+          xcodebuild build \
+            -project Pulse.xcodeproj \
+            -scheme Pulse \
+            -configuration Release \
+            -derivedDataPath build \
+            -quiet \
+            MARKETING_VERSION="$VERSION" \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+            CODE_SIGN_IDENTITY="-" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO
+
+      # 两个独立 SPM 包,不进 app 构建图,各自单独构建(scripts/build.sh 同款)。
+      - name: Build MCP server and privileged helper (SPM)
+        run: |
+          swift build -c release --package-path Packages/PulseMCP -q
+          swift build -c release --package-path Packages/PulseHelper -q
+
+      # bundle 布局与 scripts/build.sh 的装配段同构,改那边要同步这里。
+      - name: Embed them into the app bundle
+        run: |
+          app="build/Build/Products/Release/Pulse.app"
+          test -d "$app" || { echo "::error::未找到产物 $app"; exit 1; }
+          # MCP stdio server(p3-root-mcp/02):Contents/MacOS/
+          cp Packages/PulseMCP/.build/release/pulse-mcp "$app/Contents/MacOS/pulse-mcp"
+          # 特权助手(p3-root-mcp/03):可执行 + 两个 plist 进 Contents/Library/LaunchDaemons/
+          # (SMAppService.daemon 的既定位置)。helper2 的 plist 留在包里:app 启动时按包内
+          # 路径找到旧条目并注销(PrivilegedHelperStatus.unregisterLegacyHelper2)。
+          mkdir -p "$app/Contents/Library/LaunchDaemons"
+          cp Packages/PulseHelper/.build/release/pulse-helper "$app/Contents/Library/LaunchDaemons/pulse-helper"
+          chmod 755 "$app/Contents/Library/LaunchDaemons/pulse-helper"
+          cp Packages/PulseHelper/com.gaozimeng.pulse.helper2.plist "$app/Contents/Library/LaunchDaemons/"
+          cp Packages/PulseHelper/com.gaozimeng.pulse.helper3.plist "$app/Contents/Library/LaunchDaemons/"
+          # 三个可执行必须同为 arm64:前面已断言 runner 是 arm64,这里复核产物。
+          for bin in "$app/Contents/MacOS/Pulse" "$app/Contents/MacOS/pulse-mcp" "$app/Contents/Library/LaunchDaemons/pulse-helper"; do
+            archs="$(lipo -archs "$bin")"
+            [ "$archs" = "arm64" ] || { echo "::error::$bin 的架构是 $archs,应为 arm64"; exit 1; }
+          done
+
+      # 先单独签助手,再签整包:--deep 不保证覆盖 LaunchDaemons 里的裸可执行文件
+      # (helper-signing/01)。顺序不能反——外层封印哈希的是内层的最终字节,签完外层再动
+      # 内层会破坏封印。签完用 --deep --strict 连嵌套代码一起验,封印坏了在这一步红。
+      - name: Ad-hoc sign
+        run: |
+          app="build/Build/Products/Release/Pulse.app"
+          codesign --force --sign - "$app/Contents/Library/LaunchDaemons/pulse-helper"
+          codesign --force --deep --sign - "$app"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign --verify --strict --verbose=2 "$app/Contents/Library/LaunchDaemons/pulse-helper"
+
+      - name: Create DMG
+        env:
+          DMG: ${{ steps.version.outputs.dmg }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          app="build/Build/Products/Release/Pulse.app"
+          mkdir -p build/dmg_staging
+          cp -R "$app" build/dmg_staging/
+          ln -s /Applications build/dmg_staging/Applications
+          hdiutil create -volname Pulse \
+            -srcfolder build/dmg_staging \
+            -ov -format UDZO \
+            "$DMG"
+          # 回读:挂载后核对包内版本号就是本次版本——证明版本注入生效、进 DMG 的是这次的产物。
+          mount="$(mktemp -d)"
+          trap 'hdiutil detach "$mount" -quiet || true' EXIT
+          hdiutil attach "$DMG" -readonly -nobrowse -quiet -mountpoint "$mount"
+          bundled="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$mount/Pulse.app/Contents/Info.plist")"
+          [ "$bundled" = "$VERSION" ] || { echo "::error::DMG 里的版本号是 $bundled,应为 $VERSION"; exit 1; }
+          hdiutil detach "$mount" -quiet
+          trap - EXIT
+          ls -lh "$DMG"
+
+      # 空跑的出口:DMG 在 Actions 页该次运行的 Artifacts 里(保留 14 天)。
+      - name: Upload DMG as build artifact (non-main refs only)
+        if: github.ref != 'refs/heads/main'
+        uses: actions/upload-artifact@v7
+        with:
+          name: Pulse-${{ steps.version.outputs.version }}-arm64.dmg
+          path: ${{ steps.version.outputs.dmg }}
+          retention-days: 14
+
+      - name: Create Release
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v3
+        with:
+          # 推的是分支不是 tag:action 不会自己定 tag 名,显式给;tag 由 action 建在本次
+          # 提交上。同一提交重跑:已存在的 release 原地更新附件,不会出第二个 release。
+          tag_name: ${{ steps.version.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          generate_release_notes: true
+          files: ${{ steps.version.outputs.dmg }}
+          fail_on_unmatched_files: true

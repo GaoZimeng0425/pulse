@@ -1,7 +1,8 @@
 #!/bin/bash
 # Pulse Release 安装链(骨架参考 NemoNotch build.sh;裁剪:无 DMG / 无
-# exportArchive —— 那两样是分发给别人用的,本项目本地自签、自用,
-# Release 产物直接可装。要分发再补 --dmg)。
+# exportArchive —— 本脚本只管本机自签、自用,Release 产物直接可装)。
+# 分发打包在 CI:.github/workflows/release.yml(ad-hoc 签名出 DMG 发 GitHub Release),
+# 它的 bundle 装配段与下方 pulse-mcp / pulse-helper 两段同构——改包内布局两边一起改。
 # 一条命令:Release 构建 → 稳定身份重签 → 优雅退出正在运行的实例(留退出
 # 日志)→ 换 /Applications 副本 → 拉起。日常换新版就跑它。
 # 用法: sh scripts/build.sh
