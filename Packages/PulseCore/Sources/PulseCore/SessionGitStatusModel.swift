@@ -79,12 +79,16 @@ public enum SessionGitStatusFinder {
     /// 一轮 ≈0.5s 的 utility 任务;超出的 cwd 不出分支 chip)。
     public static let maxWorkingDirs = 16
 
-    /// 会话工作目录全集:去重、保序(Claude 行序在前、ZCode 其后,超出上限丢尾部;
-    /// nil 项跳过)。
-    public static func workingDirs(claude cwds: [String], zcode roots: [String?]) -> [String] {
+    /// 会话工作目录全集:去重、保序(Claude 行序在前、ZCode 其后、OpenCode 再后,
+    /// 超出上限丢尾部;nil 项跳过)。
+    public static func workingDirs(
+        claude cwds: [String],
+        zcode roots: [String?],
+        opencode directories: [String] = []
+    ) -> [String] {
         var seen: Set<String> = []
         var result: [String] = []
-        for dir in cwds + roots.compactMap(\.self) {
+        for dir in cwds + roots.compactMap(\.self) + directories {
             guard seen.insert(dir).inserted else { continue }
             result.append(dir)
             if result.count == maxWorkingDirs {

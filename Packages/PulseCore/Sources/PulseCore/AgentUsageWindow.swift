@@ -428,10 +428,12 @@ public enum AgentUsageWindow {
     // MARK: 在跑计数(会话快照 → 项目)
 
     /// 会话快照 → 项目在跑数(Claude 实例本就按 pid 存活过滤,每实例计 1;
-    /// ZCode 会话按活跃 agent 数 > 0 计 1)。项目名与账本同法 worktree 归组。
+    /// ZCode 会话按活跃 agent 数 > 0 计 1;OpenCode 实例每实例计 1)。项目名与账本同法
+    /// worktree 归组。
     public static func liveProjectCounts(
         claudeSessions: [ClaudeAgentSessionStatus],
-        zcodeSessions: [ZCodeSessionStatus]
+        zcodeSessions: [ZCodeSessionStatus],
+        opencodeSessions: [OpenCodeAgentSessionStatus] = []
     ) -> [String: Int] {
         var counts: [String: Int] = [:]
         for session in claudeSessions {
@@ -445,6 +447,11 @@ public enum AgentUsageWindow {
             if let project, !project.isEmpty {
                 counts[project, default: 0] += 1
             }
+        }
+        for session in opencodeSessions {
+            let project = AgentWorkspaceResolution.projectName(fromPath: session.cwd)
+                ?? session.projectName
+            counts[project, default: 0] += 1
         }
         return counts
     }

@@ -101,6 +101,13 @@ final class SessionGitStatusFinderTests: XCTestCase {
         XCTAssertEqual(dirs.first, "/repo/0")
     }
 
+    func testWorkingDirsTakeOpenCodeDirectoriesAfterTheOtherTwo() {
+        XCTAssertEqual(
+            SessionGitStatusFinder.workingDirs(claude: ["/a"], zcode: ["/b"], opencode: ["/a", "/c"]),
+            ["/a", "/b", "/c"]
+        )
+    }
+
     func testStatusCombinesBranchAndDirty() {
         var reader = FakeGitStatusReader()
         reader.heads["/w"] = Data("ref: refs/heads/feat/x\n".utf8)

@@ -1,3 +1,4 @@
+import GRDB
 @testable import Pulse
 @testable import PulseCore
 import XCTest
@@ -118,5 +119,155 @@ final class AgentSessionReaderTests: XCTestCase {
         let data = try XCTUnwrap(reader.zcodeAgentMetadata(atPath: candidates[0].path))
         XCTAssertEqual(ZCodeAgentMetadata.parse(data)?.totalTokens, 556_100)
         XCTAssertNil(reader.zcodeAgentMetadata(atPath: candidates[0].path + ".gone"))
+    }
+
+    // MARK: - OpenCode(agent-opencode/01)
+
+    /// 建假会话库(GRDB 不建父目录,先自建 `.local/share/opencode/`)。
+    private func makeOpenCodeDatabase() throws -> DatabaseQueue {
+        let dbURL = home.appending(path: ".local/share/opencode/opencode.db")
+        try FileManager.default.createDirectory(
+            at: dbURL.deletingLastPathComponent(), withIntermediateDirectories: true
+        )
+        return try DatabaseQueue(path: dbURL.path)
+    }
+
+    private static let openCodeColumns = "(id, parent_id, directory, title, agent, model, time_created, time_updated, time_archived, tokens_input, tokens_output, tokens_reasoning, tokens_cache_read, tokens_cache_write)"
+
+    private func insertOpenCodeSession(_ db: DatabaseQueue, _ values: String) throws {
+        try db.write { db in
+            try db.execute(sql: "INSERT INTO session_v2 \(Self.openCodeColumns) VALUES (\(values))")
+        }
+    }
+
+    func testOpenCodeSessionsReadsCurrentTableForTheAskedDirectoriesOnly() throws {
+        let db = try makeOpenCodeDatabase()
+        try db.write { db in
+            try db.execute(sql: """
+            CREATE TABLE session_v2 (
+                id TEXT PRIMARY KEY, parent_id TEXT, directory TEXT NOT NULL, title TEXT, agent TEXT,
+                model TEXT, time_created INTEGER NOT NULL, time_updated INTEGER NOT NULL, time_archived INTEGER,
+                tokens_input INTEGER, tokens_output INTEGER, tokens_reasoning INTEGER,
+                tokens_cache_read INTEGER, tokens_cache_write INTEGER
+            )
+            """)
+        }
+        try insertOpenCodeSession(
+            db,
+            "'ses_top', NULL, '/Users/x/pulse', 'Fix login', 'build', '{\"id\":\"glm-5.3\",\"providerID\":\"p\",\"variant\":\"max\"}', 1700000000000, 1700000060000, NULL, 100, 20, 5, 900, 30"
+        )
+        try insertOpenCodeSession(
+            db,
+            "'ses_child', 'ses_top', '/Users/x/pulse', 'sub', 'explore', NULL, 1700000005000, 1700000005000, NULL, 1, 2, 0, 0, 0"
+        )
+        try insertOpenCodeSession(
+            db,
+            "'ses_archived', NULL, '/Users/x/pulse', 'Old', NULL, NULL, 1600000000000, 1600000000000, 1600000001000, 0, 0, 0, 0, 0"
+        )
+        try insertOpenCodeSession(
+            db,
+            "'ses_other', NULL, '/Users/x/nemo', 'Elsewhere', NULL, NULL, 1700000000000, 1700000000000, NULL, 0, 0, 0, 0, 0"
+        )
+
+        let records = reader.opencodeSessions(in: ["/Users/x/pulse"])
+        // 顶层、子会话、已归档的原样带回(筛不筛是内核的事);别的目录不带。
+        XCTAssertEqual(Set(records.map(\.id)), ["ses_top", "ses_child", "ses_archived"])
+        let top = try XCTUnwrap(records.first { $0.id == "ses_top" })
+        XCTAssertEqual(top.directory, "/Users/x/pulse")
+        XCTAssertEqual(top.title, "Fix login")
+        XCTAssertEqual(top.agent, "build")
+        XCTAssertEqual(top.model?.displayName, "glm-5.3#max")
+        XCTAssertEqual(top.createdAt, Date(timeIntervalSince1970: 1_700_000_000))
+        XCTAssertEqual(top.updatedAt, Date(timeIntervalSince1970: 1_700_000_060))
+        XCTAssertFalse(top.isArchived)
+        XCTAssertEqual(top.tokens.total, 1055)
+        let child = try XCTUnwrap(records.first { $0.id == "ses_child" })
+        XCTAssertEqual(child.parentID, "ses_top")
+        XCTAssertEqual(child.agent, "explore")
+        XCTAssertTrue(reader.opencodeSessions(in: []).isEmpty)
+    }
+
+    func testOpenCodeSessionsFallsBackToLegacySessionTable() throws {
+        let db = try makeOpenCodeDatabase()
+        try db.write { db in
+            try db.execute(sql: """
+            CREATE TABLE session (
+                id TEXT PRIMARY KEY, parent_id TEXT, directory TEXT NOT NULL, title TEXT, agent TEXT,
+                model TEXT, time_created INTEGER NOT NULL, time_updated INTEGER NOT NULL, time_archived INTEGER,
+                tokens_input INTEGER, tokens_output INTEGER, tokens_reasoning INTEGER,
+                tokens_cache_read INTEGER, tokens_cache_write INTEGER
+            )
+            """)
+        }
+        try db.write { db in
+            try db.execute(sql: """
+            INSERT INTO session \(Self.openCodeColumns)
+            VALUES ('ses_legacy', NULL, '/Users/x/pulse', 'Old row', NULL, NULL, 1600000000000, 1600000000000, NULL, 7, 3, 0, 0, 0)
+            """)
+        }
+        let records = reader.opencodeSessions(in: ["/Users/x/pulse"])
+        XCTAssertEqual(records.map(\.id), ["ses_legacy"])
+        XCTAssertEqual(records.first?.tokens.total, 10)
+    }
+
+    func testOpenCodeSessionsIsEmptyWithoutDatabaseOrUsableTable() throws {
+        XCTAssertTrue(reader.opencodeSessions(in: ["/Users/x/pulse"]).isEmpty) // 库不存在
+
+        let db = try makeOpenCodeDatabase()
+        try db.write { db in
+            try db.execute(sql: "CREATE TABLE unrelated (id TEXT PRIMARY KEY)")
+        }
+        XCTAssertTrue(reader.opencodeSessions(in: ["/Users/x/pulse"]).isEmpty) // 没有会话表
+
+        // 有表但缺 directory 列(将来改了 schema):安静返回空,不抛、不崩。
+        try db.write { db in
+            try db.execute(sql: "CREATE TABLE session_v2 (id TEXT PRIMARY KEY)")
+            try db.execute(sql: "INSERT INTO session_v2 VALUES ('ses_1')")
+        }
+        XCTAssertTrue(reader.opencodeSessions(in: ["/Users/x/pulse"]).isEmpty)
+    }
+
+    func testOpenCodeSessionsToleratesMissingOptionalColumns() throws {
+        let db = try makeOpenCodeDatabase()
+        try db.write { db in
+            try db
+                .execute(
+                    sql: "CREATE TABLE session_v2 (id TEXT PRIMARY KEY, directory TEXT NOT NULL, time_updated INTEGER)"
+                )
+            try db.execute(sql: "INSERT INTO session_v2 VALUES ('ses_1', '/Users/x/pulse', 1700000060000)")
+        }
+        let records = reader.opencodeSessions(in: ["/Users/x/pulse"])
+        XCTAssertEqual(records.count, 1)
+        let record = try XCTUnwrap(records.first)
+        XCTAssertEqual(record.id, "ses_1")
+        XCTAssertEqual(record.directory, "/Users/x/pulse")
+        XCTAssertEqual(record.updatedAt, Date(timeIntervalSince1970: 1_700_000_060))
+        XCTAssertNil(record.createdAt)
+        XCTAssertNil(record.model)
+        XCTAssertNil(record.title)
+        XCTAssertNil(record.agent)
+        XCTAssertEqual(record.tokens.total, 0)
+    }
+
+    func testOpenCodeConfigCandidatesListExistingFilesInPrecedenceOrder() throws {
+        try write("{}", to: ".config/opencode/opencode.json")
+        try write("{}", to: "opencode.jsonc")
+        try write("{}", to: ".opencode/opencode.json")
+        try write("{}", to: "unrelated.json")
+
+        let candidates = reader.opencodeConfigCandidates(cwd: home.path)
+        let expected = [".opencode/opencode.json", "opencode.jsonc", ".config/opencode/opencode.json"]
+            .map { home.appending(path: $0).path }
+        XCTAssertEqual(candidates.map(\.path), expected) // .opencode/ 里 → 直接 → 全局
+
+        let attributes = try FileManager.default.attributesOfItem(atPath: expected[0])
+        let modifiedAt = try XCTUnwrap(attributes[.modificationDate] as? Date)
+        XCTAssertEqual(
+            candidates[0].modifiedAt.timeIntervalSince1970,
+            modifiedAt.timeIntervalSince1970,
+            accuracy: 0.001
+        )
+        XCTAssertEqual(reader.opencodeConfigFile(atPath: expected[1]), Data("{}".utf8))
+        XCTAssertNil(reader.opencodeConfigFile(atPath: expected[1] + ".gone"))
     }
 }

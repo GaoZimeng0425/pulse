@@ -305,6 +305,17 @@ final class AgentUsageWindowTests: XCTestCase {
         XCTAssertEqual(counts, ["pulse": 2]) // 两个 worktree 会话都折回主仓名
     }
 
+    func testLiveProjectCountsTakeOpenCodeInstancesOneEach() {
+        let opencode = OpenCodeAgentSessionStatus(
+            pid: 9, projectName: "agent-opencode", cwd: "/Users/x/pulse/.worktrees/agent-opencode",
+            mode: .run, title: nil, agentName: nil, model: nil, ageSeconds: 1, tokens: nil, childSessionCount: 0
+        )
+        let counts = AgentUsageWindow.liveProjectCounts(
+            claudeSessions: [], zcodeSessions: [], opencodeSessions: [opencode]
+        )
+        XCTAssertEqual(counts, ["pulse": 1]) // worktree 折回主仓,每实例计 1
+    }
+
     // MARK: 模型显示名
 
     func testModelDisplayNameStripsClaudePrefixes() {

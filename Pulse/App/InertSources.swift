@@ -250,7 +250,7 @@ struct InertGlobalPortScanner: GlobalPortScanning {
 
 /// 惰性 AI 助手会话读源(智能体 tab,agent-tab/01):一律空——预览不起文件读,
 /// 空态观感与「没有在跑的 agent」一致。
-struct InertAgentSessionReader: AgentSessionReading {
+struct InertAgentSessionReader: AgentSessionReading, OpenCodeSessionReading {
     func claudeRegistryFiles() -> [Data] {
         []
     }
@@ -272,6 +272,19 @@ struct InertAgentSessionReader: AgentSessionReading {
     }
 
     func zcodeAgentMetadata(atPath path: String) -> Data? {
+        nil
+    }
+
+    // OpenCode(agent-opencode/01):一律空。
+    func opencodeSessions(in directories: [String]) -> [OpenCodeSessionRecord] {
+        []
+    }
+
+    func opencodeConfigCandidates(cwd: String) -> [OpenCodeConfigFileRef] {
+        []
+    }
+
+    func opencodeConfigFile(atPath path: String) -> Data? {
         nil
     }
 }
