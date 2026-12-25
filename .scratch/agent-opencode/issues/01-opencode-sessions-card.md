@@ -8,8 +8,8 @@ agent 名 · 模型 · 运行时长 · pid,右侧是本会话的 token 读数。
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-human(实现完成于分支 `feat/agent-opencode`,待合 develop;装机目验归
-用户,合并点合并后补记。立票即分诊:用户拍板已定。冗余搜查:agent-tab/01 当初
+**Status:** done(2026-12-25,develop@b8f276d;Release 已装机,目验归用户。立票即分诊:用户拍板已定。
+冗余搜查:agent-tab/01 当初
 「opencode / codex / gemini 本机零 / 纯历史数据,不做」——本票对 opencode 解除该条
 (本机现装 v2.6.7,2026-12-25 有会话写入);codex / gemini 维持不做。`.out-of-scope/agent-cost-and-last-active.md`
 相关:会话卡不显示美元成本与精确「最后活跃」时刻,本票遵守。分类 enhancement。)
@@ -158,3 +158,11 @@ agent 名 · 模型 · 运行时长 · pid,右侧是本会话的 token 读数。
   - 票面字面之外的两处实现选择,记档:① 实例的目录集合变了(新目录里起了一个)不等 5 秒、
     当场查库——新实例不该晚一个周期才上榜,每轮至多一次,仍受「页面可见才盘点」约束;
     ② 可执行名大小写不敏感(`OpenCode.exe` 也认),与能耗识别表同口径。
+- 2026-12-25 合入 develop@b8f276d。合并后钩子没触发——本克隆共享的 `.git/hooks` 里只有 git
+  模板、`core.hooksPath` 未设,AGENTS.md 写的三道 git 闸门(pre-commit / pre-merge-commit /
+  post-merge)都没装(提交前的 lint / xcodegen / 全量检查本次全部手动跑过,结果绿)。按钩子
+  内容手动补做:`sh scripts/gc-build.sh`(无可回收,退出码 0)+ `sh scripts/build.sh`
+  (构建 / 重签 / 安装成功;末步拉起报 -600——刚退出旧实例即 open 的竞态,手动 `open`
+  一次即起,期间 Pulse 停了约两三分钟)。`build.sh` 的证书有效期检查报「仅剩 -307 天」是
+  误报:登录钥匙串里有两张同名 Apple Development 证书(一张 2026-02-21 已过期、一张到
+  2027-12-24),检查按名字取第一张取到了过期那张,实际签名用的是有效那张。

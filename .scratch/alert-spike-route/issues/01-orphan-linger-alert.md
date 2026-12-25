@@ -8,9 +8,9 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent(立票即分诊:用户 2026-12-25 拍板「加」。冗余搜查无同题票——
+**Status:** done(2026-12-25,develop@7662e76;Release 已装机,目验归用户。立票即分诊:用户 2026-12-25 拍板「加」。冗余搜查无同题票——
 `.scratch` 里「孤儿」的命中都是卸载残留 UI,另一个概念;`.out-of-scope/` 无相关条目;
-分类 enhancement。);实施见 baf42ef
+分类 enhancement。)
 
 ## Agent Brief
 
@@ -91,3 +91,8 @@
   清闲置孤儿;本票不取自动清理(与「处置永远由人确认」相悖),阈值默认取 30 分钟——Pulse 的
   孤儿口径已排除 App / 项目 / launchd 域,留下的多半是人该过问的,不必等太久;但也不短到
   一次正常的 agent 交接间隙就响。
+- 2026-12-25 合入 develop@7662e76(与 02 同批;并入 agent-opencode/01 后在分支上重跑
+  `sh scripts/check.sh`:退出码 0,1757 例 0 失败)。Release 已手动装机(合并后钩子未装,
+  见 agent-opencode/01 票面)。审查(agent 会话):实现与票面一致。两处实施选择记档认可:
+  pid 复用靠「滞留读数倒退」判别(喂食行只有 pid / 名 / 读数,引擎看不见身份三元组);
+  mcp `recent_alerts` 的读数对该种类按时长格式化(否则落 default 被报成 CPU 百分比)。
