@@ -10,7 +10,7 @@
 
 **Status:** ready-for-agent(立票即分诊:用户 2026-12-25 拍板「加」。冗余搜查无同题票——
 `.scratch` 里「孤儿」的命中都是卸载残留 UI,另一个概念;`.out-of-scope/` 无相关条目;
-分类 enhancement。)
+分类 enhancement。);实施见 baf42ef
 
 ## Agent Brief
 
@@ -63,17 +63,17 @@
 
 **Acceptance criteria:**
 
-- [ ] 引擎:同一孤儿进程滞留读数连续 3 次越阈后发出一次,之后不重复;进程消失立即解除;
+- [x] 引擎:同一孤儿进程滞留读数连续 3 次越阈后发出一次,之后不重复;进程消失立即解除;
       pid 复用的新主体从头计
-- [ ] tracker:首轮见到的从该轮起算;连续在场的读数随时刻增长;离场后再回来(同身份)按
+- [x] tracker:首轮见到的从该轮起算;连续在场的读数随时刻增长;离场后再回来(同身份)按
       重新观察到起算;pid 复用(身份变)读数从头计
-- [ ] AlertCenter:规则关着时 tracker 照常计时;打开后下一轮即按既有滞留时长评估(不用再等
+- [x] AlertCenter:规则关着时 tracker 照常计时;打开后下一轮即按既有滞留时长评估(不用再等
       一个阈值)
-- [ ] 文案:标题 / 正文与上面一致;不进 NemoNotch 卡(单测钉住 `NemoNotchToastContent.make`
+- [x] 文案:标题 / 正文与上面一致;不进 NemoNotch 卡(单测钉住 `NemoNotchToastContent.make`
       对该种类返回 nil)
-- [ ] 设置存储:老配置(无该键)解码后该规则为关 + 预设阈值;设置页以分钟编辑、store 存秒
-- [ ] GLOSSARY「历史与告警」下新增「孤儿滞留 (Orphan linger)」词条
-- [ ] `xcodegen generate` → `sh scripts/check.sh` 全绿(报告引用脚本退出码与日志路径)
+- [x] 设置存储:老配置(无该键)解码后该规则为关 + 预设阈值;设置页以分钟编辑、store 存秒
+- [x] GLOSSARY「历史与告警」下新增「孤儿滞留 (Orphan linger)」词条
+- [x] `xcodegen generate` → `sh scripts/check.sh` 全绿(报告引用脚本退出码与日志路径)
 - [ ] 用户目验:设置 → 告警 打开「孤儿进程滞留」、阈值填 0.1;在**项目根之外**的目录起一个
       会变孤儿的进程(如 `cd /tmp && nohup sleep 600 &` 后结束父 shell)→ 约十几秒后收
       告警;点通知落 CPU 页;结束该进程后应用内告警条消失
