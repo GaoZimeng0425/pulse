@@ -292,6 +292,25 @@ final class OpenCodeSessionModelTests: XCTestCase {
         XCTAssertNil(OpenCodeConfig.defaultModel(in: Data("not json".utf8)))
     }
 
+    /// 「没定义」与「定义了但解不出」要分得开:前者继续找下一个文件,后者到此为止。
+    func testConfigOutcomeSeparatesUndefinedFromUnresolved() {
+        func outcome(_ json: String) -> OpenCodeConfig.DefaultModelOutcome {
+            OpenCodeConfig.defaultModelOutcome(in: Data(json.utf8))
+        }
+        // 没写 model / 整个文件不是 JSON:说不上它定没定。
+        XCTAssertEqual(outcome(#"{"plugin":["x"]}"#), .undefined)
+        XCTAssertEqual(outcome("not json"), .undefined)
+        // 写了 model 但这里解不出:替换语法、不是字符串、引用串本身不合法。
+        XCTAssertEqual(outcome(#"{"model":"{env:MODEL}"}"#), .unresolved)
+        XCTAssertEqual(outcome(#"{"model":"{file:./model.txt}"}"#), .unresolved)
+        XCTAssertEqual(outcome(#"{"model":123}"#), .unresolved)
+        XCTAssertEqual(outcome(#"{"model":"a/"}"#), .unresolved)
+        XCTAssertEqual(
+            outcome(#"{"model":"a/b#c"}"#),
+            .model(OpenCodeModelRef(providerID: "a", modelID: "b", variant: "c"))
+        )
+    }
+
     func testConfigCandidatePathsPutsDotOpencodeConfigsAboveDirectOnesNearestFirst() {
         XCTAssertEqual(OpenCodeConfig.candidatePaths(cwd: "/Users/x/pulse"), [
             "/Users/x/pulse/.opencode/opencode.json",
@@ -644,9 +663,28 @@ final class OpenCodeSessionModelTests: XCTestCase {
         XCTAssertEqual(rows.first?.model?.displayName, "from-jsonc")
         XCTAssertEqual(reader.configReads, ["/cfg/project.json", "/cfg/project-jsonc.jsonc"])
     }
+
+    /// 近层配置写了替换语法(`{env:…}`)= 定义了但这里解不出:结果未知,**不往远层回落**
+    /// ——否则「近者覆盖远者」被绕过去,界面会显示一个实际没生效的全局模型。
+    func testCatalogStopsAtNearerConfigWhoseModelIsUnresolved() {
+        let reader = FakeOpenCodeReader()
+        reader.configLists["/Users/x/pulse"] = [configRef("/cfg/project.json"), configRef("/cfg/global.json")]
+        reader.files["/cfg/project.json"] = Data(#"{"model":"{env:MODEL}"}"#.utf8)
+        reader.files["/cfg/global.json"] = Data(#"{"model":"p/global"}"#.utf8)
+        var catalog = OpenCodeSessionCatalog()
+        let rows = catalog.update(
+            reader: reader, processes: [opencodeProcess(pid: 9, args: [], startTime: t0)], now: t0
+        )
+        XCTAssertNil(rows.first?.model)
+        XCTAssertEqual(reader.configReads, ["/cfg/project.json"], "近者已定,全局那份不必读")
+    }
 }
 
 /// 假读源:按脚本回数据,并记下每次读盘(节流与缓存的断言靠它)。
+/// `@unchecked Sendable` 前提:只为满足 `OpenCodeSessionReading` 的 Sendable 约束——
+/// `OpenCodeSessionCatalog.update` 是同步的纯值调用,测试里读源只会在调用线程上被调,并无
+/// 跨线程共享;三个读方法仍统一在 NSLock 内「写日志 + 读脚本」,是日后真被挪到别的线程
+/// 时不出数据竞争的保险。脚本三表(sessions / configLists / files)只在调用前由测试线程写。
 private final class FakeOpenCodeReader: OpenCodeSessionReading, @unchecked Sendable {
     /// 目录 → 会话行。
     var sessions: [String: [OpenCodeSessionRecord]] = [:]

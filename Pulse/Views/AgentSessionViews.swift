@@ -404,7 +404,7 @@ struct OpenCodeSessionsCardView: View {
                 text: session.mode.label,
                 tint: Surface.inkTertiary,
                 profile: .inline,
-                help: modeHelp(session.mode)
+                help: session.mode.help
             )
         } metric: {
             AgentSessionMetric(
@@ -435,15 +435,6 @@ struct OpenCodeSessionsCardView: View {
         }
         parts.append("pid \(session.pid)")
         return parts.joined(separator: " · ")
-    }
-
-    private func modeHelp(_ mode: OpenCodeInstance.LaunchMode) -> String {
-        switch mode {
-        case .tui: "启动形态:终端界面"
-        case .run: "启动形态:一次性提交(opencode run),任务结束进程即退出"
-        case .mini: "启动形态:极简界面"
-        case .acp: "启动形态:编辑器的 Agent Client Protocol 服务端"
-        }
     }
 }
 

@@ -32,6 +32,16 @@ public struct OpenCodeInstance: Identifiable, Equatable, Sendable {
             case .acp: "acp"
             }
         }
+
+        /// 芯片悬停说明:这种形态是什么、进程何时退出(与 `label` 同处,新增形态时一处补全)。
+        public var help: String {
+            switch self {
+            case .tui: "启动形态:终端界面"
+            case .run: "启动形态:一次性提交(opencode run),任务结束进程即退出"
+            case .mini: "启动形态:极简界面"
+            case .acp: "启动形态:编辑器的 Agent Client Protocol 服务端"
+            }
+        }
     }
 
     public let pid: pid_t
@@ -129,40 +139,43 @@ public struct OpenCodeModelRef: Equatable, Sendable {
     public static func parse(sessionJSON: String) -> OpenCodeModelRef? {
         guard let data = sessionJSON.data(using: .utf8),
               let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let modelID = nonEmpty(object["id"] as? String)
+              let modelID = trimmedNonBlank(object["id"] as? String)
         else { return nil }
         return OpenCodeModelRef(
-            providerID: nonEmpty(object["providerID"] as? String),
+            providerID: trimmedNonBlank(object["providerID"] as? String),
             modelID: modelID,
-            variant: nonEmpty(object["variant"] as? String)
+            variant: trimmedNonBlank(object["variant"] as? String)
         )
     }
 
     /// `provider/model[#variant]` 写法(CLI 参数 / 配置的 `model`)。没有模型 id → nil;
     /// 只给模型名(无 `/`)也认。
     public static func parse(reference: String) -> OpenCodeModelRef? {
-        var rest = reference.trimmingCharacters(in: .whitespaces)
+        guard var rest = trimmedNonBlank(reference) else { return nil }
         var variant: String?
         if let hash = rest.firstIndex(of: "#") {
-            variant = nonEmpty(String(rest[rest.index(after: hash)...]))
+            variant = trimmedNonBlank(String(rest[rest.index(after: hash)...]))
             rest = String(rest[..<hash])
         }
         if let slash = rest.firstIndex(of: "/") {
-            guard let modelID = nonEmpty(String(rest[rest.index(after: slash)...])) else { return nil }
+            guard let modelID = trimmedNonBlank(String(rest[rest.index(after: slash)...])) else { return nil }
             return OpenCodeModelRef(
-                providerID: nonEmpty(String(rest[..<slash])),
+                providerID: trimmedNonBlank(String(rest[..<slash])),
                 modelID: modelID,
                 variant: variant
             )
         }
-        guard let modelID = nonEmpty(rest) else { return nil }
+        guard let modelID = trimmedNonBlank(rest) else { return nil }
         return OpenCodeModelRef(modelID: modelID, variant: variant)
     }
+}
 
-    private static func nonEmpty(_ string: String?) -> String? {
-        guard let trimmed = string?.trimmingCharacters(in: .whitespaces), !trimmed.isEmpty else { return nil }
-        return trimmed
+/// 去首尾空白(含换行),空串 → nil。模型引用与会话文本共用这一把尺。
+private func trimmedNonBlank(_ string: String?) -> String? {
+    guard let trimmed = string?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else {
+        return nil
     }
+    return trimmed
 }
 
 /// 模型名三级解析(先命中先用):CLI 参数 → 会话库 → 配置默认值。
@@ -322,14 +335,14 @@ public struct OpenCodeSessionRecord: Identifiable, Equatable, Sendable {
     /// 列 → 行。缺 id 或 directory 的行丢弃:没有它们既认不出会话,也对不上进程的
     /// 工作目录。其余字段缺就缺着(nil),不拿默认值冒充读数;token 负值钳 0。
     public init?(columns: OpenCodeSessionColumns) {
-        guard let id = Self.nonBlank(columns.id), let directory = Self.nonBlank(columns.directory) else {
+        guard let id = trimmedNonBlank(columns.id), let directory = trimmedNonBlank(columns.directory) else {
             return nil
         }
         self.id = id
-        parentID = Self.nonBlank(columns.parentID)
+        parentID = trimmedNonBlank(columns.parentID)
         self.directory = directory
         title = Self.sanitizedTitle(columns.title)
-        agent = Self.nonBlank(columns.agent)
+        agent = trimmedNonBlank(columns.agent)
         model = columns.model.flatMap(OpenCodeModelRef.parse(sessionJSON:))
         createdAt = columns.createdMs.map { Date(timeIntervalSince1970: TimeInterval($0) / 1000) }
         updatedAt = columns.updatedMs.map { Date(timeIntervalSince1970: TimeInterval($0) / 1000) }
@@ -343,13 +356,6 @@ public struct OpenCodeSessionRecord: Identifiable, Equatable, Sendable {
         )
     }
 
-    private static func nonBlank(_ string: String?) -> String? {
-        guard let trimmed = string?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else {
-            return nil
-        }
-        return trimmed
-    }
-
     private static func count(_ value: Int64?) -> Int {
         guard let value, value > 0 else { return 0 }
         return Int(value)
@@ -357,7 +363,7 @@ public struct OpenCodeSessionRecord: Identifiable, Equatable, Sendable {
 
     /// 标题清洗:换行折空格、去首尾空白、截到上限——它出现在会话块的摘要行,只占一行。
     static func sanitizedTitle(_ raw: String?) -> String? {
-        guard let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else { return nil }
+        guard let trimmed = trimmedNonBlank(raw) else { return nil }
         return String(trimmed.replacingOccurrences(of: "\n", with: " ").prefix(titleLimit))
     }
 }
@@ -371,16 +377,33 @@ public enum OpenCodeConfig {
     /// 向上找配置的层数上限:再深的目录树里放配置也不合理,封顶防病态路径。
     static let maxAncestors = 64
 
-    /// 配置字节 → 顶层 `model`。JSONC(注释、尾逗号) tolerated;值含 `{` 的替换语法
-    /// (`{env:NAME}` / `{file:path}`)由 OpenCode 用它自己进程的环境展开,这里无从得知
-    /// ——不解析,返回 nil(未知),不猜。没写 `model` / 畸形 / 不是字符串 → nil。
-    public static func defaultModel(in data: Data) -> OpenCodeModelRef? {
+    /// 一份配置里 `model` 的结局。前两种都不是模型,但下一跳不同:`undefined` 接着看下一个
+    /// 文件,`unresolved` 到此为止。
+    public enum DefaultModelOutcome: Equatable, Sendable {
+        /// 这个文件定不了 `model`:没写这个键(或写了 null),或整个文件不是 JSON。
+        case undefined
+        /// 写了 `model` 但这里解不出——替换语法(`{env:NAME}` / `{file:path}` 要用 OpenCode
+        /// 自己进程的环境展开,这里无从得知)、不是字符串、引用串不合法。近者已定:结果未知,
+        /// **不往远层回落**——回落会显示一个实际没生效的模型。
+        case unresolved
+        case model(OpenCodeModelRef)
+    }
+
+    /// 配置字节 → `model` 的结局。JSONC(注释、尾逗号) tolerated。
+    public static func defaultModelOutcome(in data: Data) -> DefaultModelOutcome {
         guard let text = String(data: data, encoding: .utf8),
               let object = try? JSONSerialization.jsonObject(with: Data(stripJSONC(text).utf8)) as? [String: Any],
-              let raw = object["model"] as? String,
-              !raw.contains("{")
-        else { return nil }
-        return OpenCodeModelRef.parse(reference: raw)
+              let value = object["model"], !(value is NSNull) else { return .undefined }
+        guard let raw = value as? String, !raw.contains("{") else { return .unresolved }
+        return OpenCodeModelRef.parse(reference: raw).map(DefaultModelOutcome.model) ?? .unresolved
+    }
+
+    /// 配置字节 → 顶层 `model`;定不了与解不出都读作 nil(未知),不猜。
+    public static func defaultModel(in data: Data) -> OpenCodeModelRef? {
+        if case let .model(model) = defaultModelOutcome(in: data) {
+            return model
+        }
+        return nil
     }
 
     /// 工作目录 → 项目级配置的候选路径,优先级高者在前、不含全局配置。官方覆盖顺序:
@@ -649,10 +672,11 @@ public protocol OpenCodeSessionReading: Sendable {
 /// - 配置按「路径 + 修改时间」缓存:没改不重读;读不了的(权限 / 竞态)不进缓存,下轮再试
 ///   ——不把一次失败记成「这个文件没有 model」藏到它下次被改写为止。
 public struct OpenCodeSessionCatalog: Sendable {
-    /// 配置缓存项:修改时间 + 解析结果(model 为 nil 也缓存:没写 / 写坏都是文件当前的事实)。
+    /// 配置缓存项:修改时间 + `model` 的结局(定不了 / 解不出也缓存:那是文件当前的事实,
+    /// 改写它才会变)。
     private struct ConfigCacheEntry: Sendable {
         let modifiedAt: Date
-        let model: OpenCodeModelRef?
+        let outcome: OpenCodeConfig.DefaultModelOutcome
     }
 
     public let refreshInterval: TimeInterval
@@ -703,8 +727,9 @@ public struct OpenCodeSessionCatalog: Sendable {
         )
     }
 
-    /// 一个目录的配置默认模型:按优先级逐个看,第一个定义了 `model` 的文件说了算
-    /// (后面的不必读——官方是合并语义,但近者已定,远者的同键不会生效)。
+    /// 一个目录的配置默认模型:按优先级逐个看,第一个**定了** `model` 的文件说了算
+    /// (后面的不必读——官方是合并语义,但近者已定,远者的同键不会生效)。定了却解不出
+    /// (`{env:…}` 替换)也算定:返回未知,不拿远层的模型顶上。
     private mutating func configModel(
         cwd: String,
         reader: any OpenCodeSessionReading,
@@ -712,17 +737,19 @@ public struct OpenCodeSessionCatalog: Sendable {
     ) -> OpenCodeModelRef? {
         for candidate in reader.opencodeConfigCandidates(cwd: cwd) {
             seenPaths.insert(candidate.path)
-            let model: OpenCodeModelRef?
+            let outcome: OpenCodeConfig.DefaultModelOutcome
             if let cached = configCache[candidate.path], cached.modifiedAt == candidate.modifiedAt {
-                model = cached.model
+                outcome = cached.outcome
             } else if let data = reader.opencodeConfigFile(atPath: candidate.path) {
-                model = OpenCodeConfig.defaultModel(in: data)
-                configCache[candidate.path] = ConfigCacheEntry(modifiedAt: candidate.modifiedAt, model: model)
+                outcome = OpenCodeConfig.defaultModelOutcome(in: data)
+                configCache[candidate.path] = ConfigCacheEntry(modifiedAt: candidate.modifiedAt, outcome: outcome)
             } else {
                 continue
             }
-            if let model {
-                return model
+            switch outcome {
+            case .undefined: continue // 这份定不了,接着看下一份
+            case .unresolved: return nil
+            case let .model(model): return model
             }
         }
         return nil

@@ -145,3 +145,16 @@ agent 名 · 模型 · 运行时长 · pid,右侧是本会话的 token 读数。
   `AgentSessionFeatureGitTests.testChangedDirSetUsesShortInterval` 在 12 核机器 1 分钟负载
   190–290 时被 2s 墙钟期限饿过(退出码 65,单跑 7 例全绿)。该文件「等某事发生」的预算统一
   放宽到 10s(有上限;反向等待不动)——采不采、按哪档节流由注入的 takenAt 决定,断言没变。
+- 2026-12-25 两轴审查(code-review,固定点 develop@09ceebd)。
+  - **Spec 轴抓到一处真问题,已修**:近层配置的 `model` 是替换语法(`{env:…}`)时,原实现把它
+    当成「没定义」继续往远层找,界面显示全局模型——绕过了「近者覆盖远者」。改为三态
+    `OpenCodeConfig.DefaultModelOutcome`(定不了 → 看下一份 / 解不出 → 到此为止,结果未知 /
+    模型),缓存项存结局;新增 2 例断言(`testConfigOutcomeSeparatesUndefinedFromUnresolved`、
+    `testCatalogStopsAtNearerConfigWhoseModelIsUnresolved`)。
+  - **Standards 轴**:硬违规 1 条已修——测试假读源 `FakeOpenCodeReader` 的 `@unchecked Sendable`
+    前提补进注释(CODING_STANDARDS 并发纪律)。判断题采纳 2 条:两处「去空白 → nil」帮手合一
+    (`trimmedNonBlank`)、启动形态的悬停说明挪到 `LaunchMode.help`(与 `label` 同处)。判断题
+    1 条不采:token 列缺失与真 0 都读作 0——票面把「列不识别」交给安静返回空这一档,可接受。
+  - 票面字面之外的两处实现选择,记档:① 实例的目录集合变了(新目录里起了一个)不等 5 秒、
+    当场查库——新实例不该晚一个周期才上榜,每轮至多一次,仍受「页面可见才盘点」约束;
+    ② 可执行名大小写不敏感(`OpenCode.exe` 也认),与能耗识别表同口径。
