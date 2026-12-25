@@ -398,22 +398,26 @@ public struct ZCodeSessionStatus: Identifiable, Equatable, Sendable {
     }
 }
 
-/// 一轮聚合(功能模块发布态):Claude 实例表 / 用量限额 / ZCode 会话表。
+/// 一轮聚合(功能模块发布态):Claude 实例表 / 用量限额 / ZCode 会话表 / OpenCode 实例表。
 public struct AgentSnapshot: Equatable, Sendable {
     public let claudeSessions: [ClaudeAgentSessionStatus]
     public let usage: ClaudeUsageSnapshot?
     public let zcodeSessions: [ZCodeSessionStatus]
+    /// OpenCode 实例表(agent-opencode/01;由 `OpenCodeSessionCatalog` 另行盘点后并入)。
+    public let opencodeSessions: [OpenCodeAgentSessionStatus]
 
     public static let empty = AgentSnapshot(claudeSessions: [], usage: nil, zcodeSessions: [])
 
     public init(
         claudeSessions: [ClaudeAgentSessionStatus],
         usage: ClaudeUsageSnapshot?,
-        zcodeSessions: [ZCodeSessionStatus]
+        zcodeSessions: [ZCodeSessionStatus],
+        opencodeSessions: [OpenCodeAgentSessionStatus] = []
     ) {
         self.claudeSessions = claudeSessions
         self.usage = usage
         self.zcodeSessions = zcodeSessions
+        self.opencodeSessions = opencodeSessions
     }
 }
 

@@ -100,6 +100,8 @@ extension SystemMonitor {
         let relay = HeartbeatRusageRelay()
         // 历史模块先建(mcp-eyes/02):告警历史 store 从它取,喂给 AlertCenter。
         let history = HistoryFeature(engine: HistoryEngine.openDefault())
+        // Claude / ZCode 的文件读与 OpenCode 的库读同一个读源(agent-opencode/01)。
+        let agentSessionReader = LiveAgentSessionReader()
         return SystemMonitor(
             sources: .live(heartbeatRelay: relay),
             projectRoots: projectRoots,
@@ -114,7 +116,8 @@ extension SystemMonitor {
                 devServers: DevServerFeature(portScanner: LiveDevServerPortScanner()),
                 ports: PortsFeature(scanner: LiveGlobalPortScanner()),
                 agentSessions: AgentSessionFeature(
-                    reader: LiveAgentSessionReader(),
+                    reader: agentSessionReader,
+                    opencodeReader: agentSessionReader,
                     gitReader: LiveSessionGitStatusReader()
                 ),
                 agentUsage: AgentUsageFeature(

@@ -31,6 +31,8 @@ enum AgentEnergyTable {
         Entry(pattern: "codex", match: .prefix, agent: "Codex"),
         Entry(pattern: "gemini", match: .prefix, agent: "Gemini"),
         Entry(pattern: "copilot", match: .prefix, agent: "GitHub Copilot"),
+        // opencode.exe 也命中(bun 安装布局下的可执行名,agent-opencode/01 实测)。
+        Entry(pattern: "opencode", match: .prefix, agent: "OpenCode"),
     ]
 
     /// 进程名 → 助手显示名(表外 nil)。首个命中条目胜。

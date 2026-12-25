@@ -46,4 +46,10 @@ final class AgentEnergyTableTests: XCTestCase {
         XCTAssertEqual(AgentEnergyTable.agent(for: "OLLAMA"), "Ollama")
         XCTAssertEqual(AgentEnergyTable.agent(for: "Claude Helper"), "Claude")
     }
+
+    func testOpenCodeMatchesWithOrWithoutExeSuffix() {
+        // bun 安装布局下可执行名是 opencode.exe(agent-opencode/01 实测)。
+        XCTAssertEqual(AgentEnergyTable.agent(for: "opencode"), "OpenCode")
+        XCTAssertEqual(AgentEnergyTable.agent(for: "opencode.exe"), "OpenCode")
+    }
 }

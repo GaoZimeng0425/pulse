@@ -4,7 +4,8 @@ import PulseCore
 
 /// AI 助手会话功能模块(智能体 tab,agent-tab/01;ADR-0003 MonitorFeature):薄壳 +
 /// 纯值内核 AgentSessionCatalog(注册表 / jsonl 尾读 / 用量快照 / ZCode metadata 的
-/// 解析与节流,单测见 PulseCoreTests.AgentSessionModelTests)。每轮心跳推进:文件读
+/// 解析与节流,单测见 PulseCoreTests.AgentSessionModelTests);OpenCode 段另有一本账
+/// OpenCodeSessionCatalog(agent-opencode/01,同一次后台盘点里推进)。每轮心跳推进:文件读
 /// 按 catalog 内部节流(≥5s 一轮),节流轮只按 pid 存活过滤缓存并重算时长;实例
 /// 退出 ≤1 轮内下榜。智能体 tab 卡片直读 `snapshot`。
 ///
@@ -21,7 +22,7 @@ import PulseCore
 @Observable
 @MainActor
 final class AgentSessionFeature: MonitorFeature {
-    /// 本轮聚合:Claude 实例行 / 订阅用量 / ZCode 会话行;无会话为空集。
+    /// 本轮聚合:Claude 实例行 / 订阅用量 / ZCode 会话行 / OpenCode 实例行;无会话为空集。
     private(set) var snapshot: AgentSnapshot = .empty
     /// 会话工作目录 → git 状态(分支 + 未提交);会话卡按 cwd / workspaceRoot 直查。
     /// 只含最近一轮采到读数的目录,非 git 仓库与超上限的 cwd 缺位(UI 安静不画)。
@@ -32,8 +33,11 @@ final class AgentSessionFeature: MonitorFeature {
     private static let gitSteadyInterval: TimeInterval = 15
 
     @ObservationIgnored private let reader: any AgentSessionReading
+    /// OpenCode 读源(agent-opencode/01);nil = 不盘点 OpenCode。
+    @ObservationIgnored private let opencodeReader: (any OpenCodeSessionReading)?
     @ObservationIgnored private let gitReader: (any SessionGitStatusReading)?
     @ObservationIgnored private var catalog = AgentSessionCatalog()
+    @ObservationIgnored private var opencodeCatalog = OpenCodeSessionCatalog()
     @ObservationIgnored private var agentsVisible = false
     @ObservationIgnored private var lastGitKickAt: Date?
     @ObservationIgnored private var lastGitDirs: [String] = []
@@ -44,8 +48,13 @@ final class AgentSessionFeature: MonitorFeature {
     /// 最近一轮的进程表与时刻:不可见期只记不算,页面打开那一刻用它立即补一轮。
     @ObservationIgnored private var lastRound: (processes: [RawProcess], takenAt: Date)?
 
-    init(reader: any AgentSessionReading, gitReader: (any SessionGitStatusReading)? = nil) {
+    init(
+        reader: any AgentSessionReading,
+        opencodeReader: (any OpenCodeSessionReading)? = nil,
+        gitReader: (any SessionGitStatusReading)? = nil
+    ) {
         self.reader = reader
+        self.opencodeReader = opencodeReader
         self.gitReader = gitReader
     }
 
@@ -75,18 +84,33 @@ final class AgentSessionFeature: MonitorFeature {
         }
         catalogTaskInFlight = true
         let working = catalog
+        let workingOpenCode = opencodeCatalog
         let reader = reader
+        let opencodeReader = opencodeReader
         let (processes, now) = lastRound
         Task.detached(priority: .utility) { [weak self] in
             var advanced = working
             let next = advanced.update(reader: reader, alivePids: Set(processes.map(\.pid)), now: now)
+            // OpenCode 另一本账(自带节流与配置缓存);没给读源就不盘点。
+            var advancedOpenCode = workingOpenCode
+            let opencodeRows = opencodeReader.map {
+                advancedOpenCode.update(reader: $0, processes: processes, now: now)
+            } ?? []
             let finished = advanced
+            let finishedOpenCode = advancedOpenCode
             await MainActor.run { [weak self] in
                 guard let self else { return }
                 catalog = finished
+                opencodeCatalog = finishedOpenCode
                 catalogTaskInFlight = false
-                if next != snapshot {
-                    snapshot = next
+                let merged = AgentSnapshot(
+                    claudeSessions: next.claudeSessions,
+                    usage: next.usage,
+                    zcodeSessions: next.zcodeSessions,
+                    opencodeSessions: opencodeRows
+                )
+                if merged != snapshot {
+                    snapshot = merged
                 }
                 kickGitStatusesIfDue(now: now)
                 if catalogRerunPending {
@@ -105,7 +129,8 @@ final class AgentSessionFeature: MonitorFeature {
         guard agentsVisible, let gitReader, !gitTaskInFlight else { return }
         let dirs = SessionGitStatusFinder.workingDirs(
             claude: snapshot.claudeSessions.map(\.cwd),
-            zcode: snapshot.zcodeSessions.map(\.workspaceRoot)
+            zcode: snapshot.zcodeSessions.map(\.workspaceRoot),
+            opencode: snapshot.opencodeSessions.map(\.cwd)
         )
         guard !dirs.isEmpty else { return }
         let interval = dirs == lastGitDirs ? Self.gitSteadyInterval : Self.gitChangedInterval

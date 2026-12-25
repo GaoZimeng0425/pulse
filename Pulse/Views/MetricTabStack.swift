@@ -88,7 +88,8 @@ struct MetricTabStack<Ranking: View>: View {
                         usage: snapshot.usage,
                         liveProjectCounts: AgentUsageWindow.liveProjectCounts(
                             claudeSessions: snapshot.claudeSessions,
-                            zcodeSessions: snapshot.zcodeSessions
+                            zcodeSessions: snapshot.zcodeSessions,
+                            opencodeSessions: snapshot.opencodeSessions
                         ),
                         isCompact: isCompact,
                         isScanning: monitor.features.agentUsage.isScanning,
@@ -109,6 +110,14 @@ struct MetricTabStack<Ranking: View>: View {
                     "zcode-sessions",
                     ZCodeSessionsCardView(
                         sessions: snapshot.zcodeSessions,
+                        gitStatuses: gitStatuses,
+                        isCompact: isCompact
+                    )
+                )
+                builder.card(
+                    "opencode-sessions",
+                    OpenCodeSessionsCardView(
+                        sessions: snapshot.opencodeSessions,
                         gitStatuses: gitStatuses,
                         isCompact: isCompact
                     )
