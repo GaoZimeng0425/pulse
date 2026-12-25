@@ -115,6 +115,10 @@ struct MainWindowView: View {
             if let rankingID = notification.userInfo?[MainWindowLanding.rankingUserInfoKey] as? String {
                 model.expandRanking(rankingID)
             }
+            if let focus = notification.userInfo.flatMap(MainWindowLanding.focus(from:)) {
+                // 历史定位(alert-spike-route/02):转交历史模块,历史页出现时消费。
+                monitor.features.history.submitFocusRequest(focus)
+            }
             landing?.clearPending()
         }
         .onAppear {
@@ -123,6 +127,11 @@ struct MainWindowView: View {
             }
             if let rankingID = landing?.consumePendingRankingID() {
                 model.expandRanking(rankingID)
+            }
+            if let focus = landing?.consumePendingFocus() {
+                // 冷开窗:落点随窗口出现消费,定位请求同拍转交历史模块
+                // (alert-spike-route/02)。
+                monitor.features.history.submitFocusRequest(focus)
             }
             // AI 清理桥挂接(mcp-clean/01):清理页模型归窗口存活期,关窗即摘。
             mcpClean?.attachWindowModel(cleanerModel)

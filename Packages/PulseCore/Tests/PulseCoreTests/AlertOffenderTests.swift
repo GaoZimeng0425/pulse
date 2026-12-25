@@ -130,10 +130,11 @@ final class AlertOffenderTests: XCTestCase {
         XCTAssertEqual(summary.entries.map(\.cpuPercent), [nil])
     }
 
-    /// 磁盘 / dev server:无进程归因(磁盘满是历史累计,不硬造)。
+    /// 磁盘 / dev server / 孤儿滞留:无进程归因(磁盘满是历史累计,不硬造;
+    /// 孤儿滞留的告警主体自己就是那个进程,alert-spike-route/01)。
     func testDiskAndDevServerHaveNoAttribution() {
         let groups = [group(.orphan, name: "orphan", processes: [process(1, name: "x")])]
-        for kind in [AlertKind.diskAvailable, .devServerIdle] {
+        for kind in [AlertKind.diskAvailable, .devServerIdle, .orphanLinger] {
             let summary = AlertOffenderAttribution.summarize(
                 occurrence: AlertOccurrence(kind: kind, subjectKey: "disk", value: 1, firedAt: Date()),
                 groups: groups,

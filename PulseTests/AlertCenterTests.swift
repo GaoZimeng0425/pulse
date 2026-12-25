@@ -486,7 +486,7 @@ final class AlertCenterTests: XCTestCase {
         }
         await settle() // 发送是 Task 出口:让它在断言前跑完
         XCTAssertEqual(sender.sent.count, 1)
-        XCTAssertEqual(sender.sent.first?.route, .overview, "系统负载 → 总览")
+        XCTAssertEqual(sender.sent.first?.route, .history(.systemLoad), "系统负载 → 历史页(alert-spike-route/02)")
         XCTAssertEqual(sender.sent.first?.identifier, "systemLoad|system")
 
         // 解除:应用内列表清空(通知本身不撤,系统横幅语义)。
@@ -613,5 +613,65 @@ final class AlertCenterTests: XCTestCase {
         }
         XCTAssertTrue(center.activeAlerts.isEmpty, "resolved 清应用内提示")
         XCTAssertTrue(center.offenders.isEmpty, "resolved 清归因缓存")
+    }
+
+    // MARK: - 孤儿滞留(alert-spike-route/01)
+
+    /// 一轮带孤儿进程的主干上下文:父 = launchd(1)、非域可执行、无项目根 →
+    /// 兜底分类落孤儿进程组(GroupingEngineTests 同款夹具)。
+    private func orphanRound(load: Double) -> RoundContext {
+        round(load: load, processes: [
+            RawProcess(
+                pid: 777,
+                parentPID: 1,
+                executablePath: "/usr/local/bin/node",
+                argv: ["node"]
+            ),
+        ])
+    }
+
+    /// 规则关着时孤儿计时照常推进(开关只拦评估不拦计时):关着期间滞留读数
+    /// 已在爬升,打开后第 3 轮即按既有滞留时长触发——若计时没跑,开启后还要
+    /// 等满一个阈值周期才响。
+    func testOrphanLingerTrackerAdvancesWhileRuleDisabled() async {
+        let sender = FakeAlertSender()
+        let clock = MutableClock(t0)
+        let center = AlertCenter(
+            store: AlertSettingsStore(defaults: makeDefaults()),
+            sender: sender,
+            toastSender: InertNemoNotchToastSender(),
+            clock: { clock.now }
+        )
+        center.store.setThreshold(60, for: .orphanLinger)
+        // 规则关着喂 15 轮(5s 节奏):滞留计到 70 秒,早已越过 60 秒阈值。
+        for _ in 0 ..< 15 {
+            center.onRound(orphanRound(load: 10))
+            clock.advance(5)
+        }
+        XCTAssertTrue(center.activeAlerts.isEmpty, "规则关着不评估")
+        XCTAssertEqual(sender.sent.count, 0)
+
+        // 打开规则:滞留读数 75/80/85 连续三轮越阈 → 第 3 轮触发(60 秒阈值
+        // 无需从开启时刻重爬)。
+        center.setEnabled(true, for: .orphanLinger)
+        await settle()
+        for _ in 0 ..< 3 {
+            center.onRound(orphanRound(load: 10))
+            clock.advance(5)
+        }
+        await settle()
+        XCTAssertEqual(sender.sent.count, 1, "开启后按既有滞留时长评估,不应再等一个阈值")
+        XCTAssertEqual(sender.sent.first?.route, .cpu, "孤儿滞留 → CPU 页")
+        XCTAssertEqual(sender.sent.first?.title, "孤儿进程滞留")
+        XCTAssertTrue(sender.sent.first?.body.contains("node") ?? false, "正文点名孤儿进程")
+
+        // 触发中不重复发;进程退场(孤儿组消失)→ 应用内提示清除。
+        center.onRound(orphanRound(load: 10))
+        clock.advance(5)
+        center.onRound(round(load: 10, processes: []))
+        clock.advance(5)
+        await settle()
+        XCTAssertEqual(sender.sent.count, 1, "触发中不重复发")
+        XCTAssertTrue(center.activeAlerts.isEmpty, "孤儿进程消失即解除")
     }
 }

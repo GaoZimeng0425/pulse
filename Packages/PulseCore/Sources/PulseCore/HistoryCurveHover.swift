@@ -36,6 +36,32 @@ public enum HistoryCurveHover {
     }
 }
 
+// MARK: - 置顶桶定位(alert-spike-route/02)
+
+public extension HistoryCurveHover {
+    /// 告警时刻 → 置顶桶序号:钉在「该时刻所在桶、或它**之前**最近的有数桶」
+    /// ——告警刚触发时当前分钟的行可能还没落库,不能钉到后面的空桶或更晚的
+    /// 点上去(读数只会在时刻之前)。时刻早于窗起点(范围映射已落 30 天仍装
+    /// 不下)不画;该时刻之前没有任何有数桶、或整条无数据都不画(nil)。
+    /// 与悬停吸附(nearestFilled:两侧等距取更早)的区别:置顶只向早——
+    /// 更晚的读数不是触发那条告警的尖峰。
+    static func pinnedBucketIndex(
+        momentSeconds: Int, startSeconds: Int, bucketSeconds: Int, values: [Double?]
+    ) -> Int? {
+        let count = values.count
+        guard count > 0, bucketSeconds > 0, momentSeconds >= startSeconds else { return nil }
+        // 时刻所在桶:floor((moment − start) / bucket)(offset ≥ 0,截断即向下取整);
+        // 越过窗尾钳到最后桶(触发时刻贴近 now 时当前分钟未满桶不画半桶)。
+        let offset = momentSeconds - startSeconds
+        var index = min(offset / bucketSeconds, count - 1)
+        while values[index] == nil {
+            guard index > 0 else { return nil }
+            index -= 1
+        }
+        return index
+    }
+}
+
 // MARK: - 端点锚定网格(主卡面积图,history-hover/02)
 
 public extension HistoryCurveHover {

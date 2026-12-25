@@ -59,7 +59,9 @@ struct LiveAlertNotificationSender: AlertNotificationSending {
         content.title = payload.title
         content.body = payload.body
         content.sound = .default
-        content.userInfo = [AlertNotificationContent.routeUserInfoKey: payload.route.rawValue]
+        // userInfo 拼装在 PulseCore(路由 + 触发时刻,alert-spike-route/02):键名
+        // 与编码单出处,勿在此手拼。
+        content.userInfo = AlertNotificationContent.userInfo(for: payload)
         let request = UNNotificationRequest(
             identifier: payload.identifier, content: content, trigger: nil
         )
@@ -123,20 +125,31 @@ final class AlertNotificationRouter: NSObject, UNUserNotificationCenterDelegate 
         [.banner]
     }
 
-    /// 点开通知:解析路由 → 激活 app → 记落点 → 广播开窗。
+    /// 点开通知:解析路由与触发时刻 → 激活 app → 记落点 → 广播开窗。
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
         didReceive response: UNNotificationResponse
     ) async {
-        guard let route = AlertNotificationContent.route(from: response.notification.request.content.userInfo)
-        else { return }
-        await activate(tab: route.tab)
+        let userInfo = response.notification.request.content.userInfo
+        guard let route = AlertNotificationContent.route(from: userInfo) else { return }
+        await activate(route: route, firedAt: AlertNotificationContent.firedAt(from: userInfo))
     }
 
     /// 激活 + 记落点 + 广播(先激活后开窗,LSUIElement 的 .accessory 策略下
-    /// openWindow 只建窗不抢前台,实机沉淀见 DashboardView)。
-    func activate(tab: MetricTab) {
+    /// openWindow 只建窗不抢前台,实机沉淀见 DashboardView)。历史定位
+    /// (alert-spike-route/02):路由带锚点指标且通知带触发时刻 → 构造历史定位
+    /// 请求一并交给落点;没带时刻的通知照旧只落 tab。
+    func activate(route: AlertRoute, firedAt: Date?) {
+        let focus = route.historyMetric.flatMap { metric in
+            firedAt.map { HistoryFocusRequest(metric: metric, moment: $0) }
+        }
+        activate(tab: route.tab, focus: focus)
+    }
+
+    /// 激活 + 记落点 + 广播的 tab 直入口(AI 清理桥拉起主窗口到清理页等不带
+    /// 定位请求的跳转,alert-spike-route/02:存量调用方不改也编译)。
+    func activate(tab: MetricTab, focus: HistoryFocusRequest? = nil) {
         NSApplication.shared.activate(ignoringOtherApps: true)
-        landing.land(tab: tab)
+        landing.land(tab: tab, focus: focus)
     }
 }

@@ -107,7 +107,8 @@ public enum AlertOffenderAttribution {
     /// - systemLoad:全机 CPU 第一名组(组表引擎契约已按 CPU% 降序)+ 该组前几名;
     /// - groupCPU / newGroupMemory:按 subjectKey 命中的组(groupCPU 取组内既定
     ///   CPU 降序,newGroupMemory 按物理足迹降序重排);
-    /// - diskAvailable / devServerIdle:无归因。
+    /// - diskAvailable / devServerIdle / orphanLinger:无归因(磁盘满是历史累计;
+    ///   孤儿滞留的告警主体自己就是那个进程,alert-spike-route/01,同 dev server 闲置)。
     public static func summarize(
         occurrence: AlertOccurrence,
         groups: [ProcessGroup],
@@ -135,7 +136,7 @@ public enum AlertOffenderAttribution {
                     .prefix(entryLimit)
                     .map { entry(for: $0, cpuPercentByPID: cpuPercentByPID) }
             )
-        case .diskAvailable, .devServerIdle:
+        case .diskAvailable, .devServerIdle, .orphanLinger:
             return .none
         }
     }

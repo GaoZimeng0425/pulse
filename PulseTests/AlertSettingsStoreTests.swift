@@ -106,4 +106,20 @@ final class AlertSettingsStoreTests: XCTestCase {
         XCTAssertEqual(store.config(for: .systemLoad).threshold, 60)
         XCTAssertFalse(store.config(for: .groupCPU).isEnabled, "缺项回落预设")
     }
+
+    /// 存量兼容(alert-spike-route/01):老配置(升级前落盘,无孤儿滞留键)解码后
+    /// 该规则为关 + 预设阈值——rawValue 是持久化契约,新 case 天然回落预设。
+    func testLegacyPayloadWithoutOrphanLingerFallsBackToPreset() {
+        let defaults = makeDefaults()
+        // 升级前只有五条规则的载荷(含一条开着 + 一条改过阈值,验证存量不丢)。
+        let payload = """
+        {"systemLoad":{"isEnabled":true,"threshold":65},"diskAvailable":{"isEnabled":false,"threshold":10737418240}}
+        """
+        defaults.set(Data(payload.utf8), forKey: AlertSettingsStore.storageKey)
+        let store = AlertSettingsStore(defaults: defaults)
+        let orphan = store.config(for: .orphanLinger)
+        XCTAssertFalse(orphan.isEnabled, "老配置没有这一条 = 关")
+        XCTAssertEqual(orphan.threshold, AlertKind.orphanLinger.preset.threshold, "阈值回落预设(1800 秒)")
+        XCTAssertEqual(store.config(for: .systemLoad).threshold, 65, "存量配置不受新增 case 影响")
+    }
 }

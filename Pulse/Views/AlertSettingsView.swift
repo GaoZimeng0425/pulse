@@ -105,7 +105,7 @@ struct AlertSettingsView: View {
         )
     }
 
-    /// 阈值输入:百分比规则填 %,字节规则填 GB;提交即生效即持久。
+    /// 阈值输入:百分比规则填 %,字节规则填 GB,孤儿滞留以分钟填;提交即生效即持久。
     @ViewBuilder
     private func thresholdField(_ kind: AlertKind) -> some View {
         switch kind {
@@ -133,6 +133,18 @@ struct AlertSettingsView: View {
                 .frame(width: 80)
                 Text(kind == .devServerIdle ? "小时" : "GB")
             }
+        case .orphanLinger:
+            LabeledContent("阈值") {
+                TextField(
+                    "阈值",
+                    value: minutesBinding(kind),
+                    format: .number.precision(.fractionLength(0 ... 1))
+                )
+                .multilineTextAlignment(.trailing)
+                .monospacedDigit()
+                .frame(width: 80)
+                Text("分钟")
+            }
         }
     }
 
@@ -141,6 +153,15 @@ struct AlertSettingsView: View {
         Binding(
             get: { center.store.config(for: kind).threshold },
             set: { center.setThreshold($0, for: kind) }
+        )
+    }
+
+    /// 孤儿滞留阈值绑定(alert-spike-route/01):UI 以分钟编辑,store 存秒
+    /// (种类原生单位,与闲置规则的「小时编辑、存秒」同款)。
+    private func minutesBinding(_ kind: AlertKind) -> Binding<Double> {
+        Binding(
+            get: { center.store.config(for: kind).threshold / 60 },
+            set: { center.setThreshold($0 * 60, for: kind) }
         )
     }
 
@@ -170,6 +191,7 @@ struct AlertSettingsView: View {
         case .newGroupMemory: "新出现的组出生即占用超过阈值内存且稳住三轮时提醒"
         case .diskAvailable: "磁盘可用空间低于阈值时提醒(Finder「可用」口径)"
         case .devServerIdle: "dev server 闲置超过阈值时提醒(argv 识别;最近 10 分钟 CPU≈0 记闲置)"
+        case .orphanLinger: "进程成为孤儿后滞留超过阈值时提醒(逐进程判定;Pulse 启动后才观察到的从启动起算)"
         }
     }
 }

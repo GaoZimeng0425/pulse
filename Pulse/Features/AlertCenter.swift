@@ -49,6 +49,9 @@ final class AlertCenter {
     private let alertHistory: AlertEventStore?
     private let clock: @Sendable () -> Date
     private var engine = AlertEngine()
+    /// 孤儿滞留计时器(alert-spike-route/01,纯值):每轮从孤儿组折出成员喂它,
+    /// **规则关着也照常推进**——开关只拦评估不拦计时,否则开了规则要再等一个阈值。
+    private var orphanTracker = OrphanLingerTracker()
     /// 触发当轮的组上下文(归因原料):onRound 暂存、fired 事件消费——归因口径
     /// 是「现在谁在吃」,不是告警起始时刻。
     private var latestGroups: [ProcessGroup] = []
@@ -310,6 +313,25 @@ extension AlertCenter: MonitorFeature {
                 )
             }
         )
+        ingestOrphans(from: context)
+    }
+
+    /// 孤儿滞留喂食(alert-spike-route/01):从本轮孤儿组折出成员(进程名取
+    /// PulseFormat.processName 口径),经计时器折出滞留读数喂引擎。计时与评估
+    /// 同用本轮时刻,口径不错位。
+    private func ingestOrphans(from context: RoundContext) {
+        let now = clock()
+        let members = context.groups.first { $0.id == GroupIdentity.orphan }?.processes.map { process in
+            AlertOrphanObservation(
+                pid: process.pid,
+                name: PulseFormat.processName(
+                    executablePath: process.executablePath, argv: process.argv, pid: process.pid
+                ),
+                identity: process.identity
+            )
+        } ?? []
+        let snapshots = orphanTracker.record(members, at: now)
+        handle(engine.record(.orphans(snapshots), now: now, settings: store.evaluationSettings))
     }
 
     /// 磁盘剩余规则吃 Finder「可用」口径(读不到不喂,不伪造);dev server 只喂已
