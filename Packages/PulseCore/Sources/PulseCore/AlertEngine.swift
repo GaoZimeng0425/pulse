@@ -72,15 +72,30 @@ public enum AlertKind: String, CaseIterable, Codable, Identifiable, Sendable {
         true
     }
 
-    /// 点通知直达的视图(spec:系统负载→总览、组 CPU→CPU 页;新组内存落内存页)。
-    /// 磁盘容量不足 → **清理页**(p4-uninstaller/06 拍板 Q8):那个时刻用户的
-    /// 下一步永远是「动手清」而不是「看数字」;吞吐类磁盘告警目前不存在,
-    /// 将来若加仍落磁盘页。dev server 闲置 → **服务页**(tab-regroup/01):
-    /// 卡在哪、落点在哪,点开通知直接看到闲置的那台服务。孤儿滞留 → **CPU 页**
-    /// (alert-spike-route/01):孤儿组所在的组排行,点开通知直接看到那批孤儿。
+    /// 历史锚点指标(alert-spike-route/02):该类告警声明「点通知落历史页哪个
+    /// 指标」;nil = 无历史落点,路由维持现状。本票只有系统负载——历史页今天
+    /// 只有全组合计曲线,组 CPU / 新组内存告警跳过去看到的不是那个组的尖峰,
+    /// 落点维持现状(按组历史落地后在此一行接上,票面记档)。
+    public var historyAnchorMetric: HistoryMetricKey? {
+        switch self {
+        case .systemLoad: .systemLoad
+        case .groupCPU, .newGroupMemory, .diskAvailable, .devServerIdle, .orphanLinger: nil
+        }
+    }
+
+    /// 点通知直达的视图。有历史锚点的种类 → **历史页**(alert-spike-route/02,
+    /// 指标随锚点声明;旧落点「总览」被历史曲线替代——尖峰的形状比「现在的
+    /// 负载」更接近点通知那一刻想看的东西)。磁盘容量不足 → **清理页**
+    /// (p4-uninstaller/06 拍板 Q8):那个时刻用户的下一步永远是「动手清」而不是
+    /// 「看数字」;吞吐类磁盘告警目前不存在,将来若加仍落磁盘页。dev server 闲置
+    /// → **服务页**(tab-regroup/01):卡在哪、落点在哪,点开通知直接看到闲置的
+    /// 那台服务。孤儿滞留 → **CPU 页**(alert-spike-route/01):孤儿组所在的组排行,
+    /// 点开通知直接看到那批孤儿。
     public var route: AlertRoute {
         switch self {
-        case .systemLoad: .overview
+        case .systemLoad:
+            // 路由随锚点声明派生(单一出处):锚点非空即落历史页。
+            historyAnchorMetric.map(AlertRoute.history) ?? .overview
         case .devServerIdle: .services
         case .groupCPU: .cpu
         case .newGroupMemory: .memory
@@ -266,7 +281,9 @@ public enum AlertEvent: Equatable, Sendable {
 // MARK: - 路由(纯映射,单测钉死)
 
 /// 点通知直达的落点(popover 无法程序化打开,深链一律落主窗口,spec 既定)。
-public enum AlertRoute: String, Sendable {
+/// 历史落点(alert-spike-route/02)**携带锚点指标**:解码端经它直接取指标、
+/// 不另设 userInfo 键;既有落点的编码值("overview"…"services")不变。
+public enum AlertRoute: Sendable, Equatable {
     case overview
     case cpu
     case memory
@@ -274,6 +291,42 @@ public enum AlertRoute: String, Sendable {
     case cleaner
     /// dev server 闲置告警的落点(tab-regroup/01):服务页(dev server 卡所在)。
     case services
+    /// 历史页落点(alert-spike-route/02):落到锚点指标的历史曲线并置顶告警时刻。
+    case history(HistoryMetricKey)
+
+    /// userInfo 编码值(既有落点 = 原 rawValue;历史落点 = "history:" + 指标 rawValue)。
+    public var userInfoValue: String {
+        switch self {
+        case .overview: "overview"
+        case .cpu: "cpu"
+        case .memory: "memory"
+        case .disk: "disk"
+        case .cleaner: "cleaner"
+        case .services: "services"
+        case let .history(metric): "history:\(metric.rawValue)"
+        }
+    }
+
+    /// userInfo 编码值 → 路由(未知值 = nil,调用方回落"只开窗不切页")。
+    public init?(userInfoValue: String) {
+        let historyPrefix = "history:"
+        if userInfoValue.hasPrefix(historyPrefix) {
+            guard let metric = HistoryMetricKey(
+                rawValue: String(userInfoValue.dropFirst(historyPrefix.count))
+            ) else { return nil }
+            self = .history(metric)
+            return
+        }
+        switch userInfoValue {
+        case "overview": self = .overview
+        case "cpu": self = .cpu
+        case "memory": self = .memory
+        case "disk": self = .disk
+        case "cleaner": self = .cleaner
+        case "services": self = .services
+        default: return nil
+        }
+    }
 
     public var tab: MetricTab {
         switch self {
@@ -283,7 +336,16 @@ public enum AlertRoute: String, Sendable {
         case .disk: .disk
         case .cleaner: .cleaner
         case .services: .services
+        case .history: .history
         }
+    }
+
+    /// 历史落点的锚点指标(仅 .history 有值;解码端从这里取,通知不再多带一个键)。
+    public var historyMetric: HistoryMetricKey? {
+        if case let .history(metric) = self {
+            return metric
+        }
+        return nil
     }
 }
 

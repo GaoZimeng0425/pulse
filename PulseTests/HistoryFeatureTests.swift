@@ -120,4 +120,24 @@ final class HistoryFeatureTests: XCTestCase {
         XCTAssertEqual(feature.networkTotals?.weekDownBytes, 1000)
         XCTAssertEqual(feature.networkTotals?.todayUpBytes, 0)
     }
+
+    // MARK: - 历史定位请求(alert-spike-route/02)
+
+    /// 提交 → 属性更新;消费 → 拿到同一请求且清空(一次性,下次进页不重放);
+    /// 后到请求覆盖先到。引擎缺席也照常持有(落点转交与历史查询互不依赖)。
+    func testFocusRequestSubmitConsumeAndClear() {
+        let feature = HistoryFeature(engine: nil, clock: { Date() })
+        let first = HistoryFocusRequest(metric: .systemLoad, moment: Date(timeIntervalSince1970: 1_000_000))
+
+        XCTAssertNil(feature.focusRequest, "无请求 = nil")
+        feature.submitFocusRequest(first)
+        XCTAssertEqual(feature.focusRequest, first, "提交后属性更新")
+        XCTAssertEqual(feature.consumeFocusRequest(), first, "消费拿到同一请求")
+        XCTAssertNil(feature.consumeFocusRequest(), "消费后清空")
+
+        let second = HistoryFocusRequest(metric: .cpu, moment: Date(timeIntervalSince1970: 1_000_100))
+        feature.submitFocusRequest(first)
+        feature.submitFocusRequest(second)
+        XCTAssertEqual(feature.focusRequest, second, "后到覆盖先到(同主体只落最新)")
+    }
 }

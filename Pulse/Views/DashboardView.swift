@@ -171,13 +171,12 @@ struct DashboardView: View {
     /// 时主窗口已开则直接落地;冷开窗由控制器先记进路由、主窗口出现再消费(ranking-limit/01)。
     private static func openMainWindow(tab: MetricTab? = nil, rankingID: String? = nil) {
         NSApplication.shared.activate(ignoringOtherApps: true)
-        var userInfo: [String: Any] = [:]
-        if let tab {
-            userInfo[MainWindowLanding.tabUserInfoKey] = tab.rawValue
-        }
-        if let rankingID {
-            userInfo[MainWindowLanding.rankingUserInfoKey] = rankingID
-        }
+        // 广播 userInfo 单出处(MainWindowLanding.broadcastUserInfo):本入口不带
+        // 历史定位请求(alert-spike-route/02:弹窗「查看全部」等跳转行为不变);
+        // 全部调用方都带 tab,缺 tab 即整包不带(原实现同式)。
+        let userInfo = tab.map { tab in
+            MainWindowLanding.broadcastUserInfo(tab: tab, rankingID: rankingID, focus: nil)
+        } ?? [:]
         NotificationCenter.default.post(
             name: MainWindowLanding.openMainWindowNotification,
             object: nil,

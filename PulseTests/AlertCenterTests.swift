@@ -486,7 +486,7 @@ final class AlertCenterTests: XCTestCase {
         }
         await settle() // 发送是 Task 出口:让它在断言前跑完
         XCTAssertEqual(sender.sent.count, 1)
-        XCTAssertEqual(sender.sent.first?.route, .overview, "系统负载 → 总览")
+        XCTAssertEqual(sender.sent.first?.route, .history(.systemLoad), "系统负载 → 历史页(alert-spike-route/02)")
         XCTAssertEqual(sender.sent.first?.identifier, "systemLoad|system")
 
         // 解除:应用内列表清空(通知本身不撤,系统横幅语义)。

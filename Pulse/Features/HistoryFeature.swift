@@ -23,6 +23,9 @@ final class HistoryFeature: MonitorFeature {
     /// 网络 Today/7 天累计(工单 p1-history/06):分钟行落库之后读回(累计只在那时变);库缺席 / 查询失败 / 首笔
     /// 落库前为 nil → 累计列占位。
     private(set) var networkTotals: NetworkTotalsReading?
+    /// 历史定位请求(alert-spike-route/02):主窗口落点消费转交进来的一次性请求,
+    /// 历史页消费后清空(下次再进历史页不重放)。可观察:页面直读。
+    private(set) var focusRequest: HistoryFocusRequest?
 
     private let engine: HistoryEngine?
     private let clock: @Sendable () -> Date
@@ -142,6 +145,18 @@ final class HistoryFeature: MonitorFeature {
     ) async -> HistorySeries? {
         guard let engine else { return nil }
         return await engine.series(metric: metric, breakdown: breakdown, range: range, now: now)
+    }
+
+    /// 提交历史定位请求(alert-spike-route/02;主窗口广播 / onAppear 落点消费调用,
+    /// 后到覆盖先到):历史页据此切指标 / 范围并置顶读数。
+    func submitFocusRequest(_ request: HistoryFocusRequest) {
+        focusRequest = request
+    }
+
+    /// 消费历史定位请求(历史页视图;读走即清——一次性,不重放)。
+    func consumeFocusRequest() -> HistoryFocusRequest? {
+        defer { focusRequest = nil }
+        return focusRequest
     }
 
     /// 收流(单测收尾 / SystemMonitor.stop):已入流的入参照常落完,写入者随后退出;

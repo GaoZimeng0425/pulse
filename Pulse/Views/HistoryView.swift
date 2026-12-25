@@ -62,14 +62,25 @@ struct HistoryTabView: View {
     @State private var breakdown: HistoryBreakdown?
     /// 当前曲线(nil = 尚未查到 / 库不可用):按占位处理,不区分原因(旁路语义)。
     @State private var series: HistorySeries?
+    /// 置顶读数的时刻(alert-spike-route/02):定位请求带来的告警时刻;nil = 无置顶。
+    /// 手动换指标即清除(置顶只属于定位请求那一次查看);换范围不清——该时刻仍
+    /// 在窗内就继续显示,吸附序号随当前曲线现算。
+    @State private var pinnedMoment: Date?
 
     var body: some View {
         VStack(alignment: .leading, spacing: isCompact ? 8 : 12) {
-            // 指标条 = 工具栏同形态(未选中纯图标、选中展开文字)+ 玻璃外裹:
-            // 五项各有指标色与符号,与主窗口 tab 一眼同族。
+            // 指标条 = 工具栏同形态(未选中纯图标、选中才展开文字)+ 玻璃外裹:
+            // 五项各有指标色与符号,与主窗口 tab 一眼同族。selection 用自组 Binding:
+            // 手动换指标即清除置顶(alert-spike-route/02);定位路径直写 metric 不经这里。
             PillTabBar(
                 HistoryMetricKey.allCases,
-                selection: $metric,
+                selection: Binding(
+                    get: { metric },
+                    set: {
+                        metric = $0
+                        pinnedMoment = nil
+                    }
+                ),
                 textVisibility: .selectedOnly,
                 isGlassContainer: true
             ) { key in
@@ -105,7 +116,10 @@ struct HistoryTabView: View {
         // 切主指标清空分项:查询键用生效分项(旧分项不属新指标即回落默认),
         // 清空前后键不变,不重复查询。
         .onChange(of: metric) { breakdown = nil }
+        // 定位请求(alert-spike-route/02):进页时消费(task 起手;冷开窗 / 切 tab 后
+        // 窗口已带请求),已在页上时随属性变化消费(广播落在历史页停留期间)。
         .task(id: QueryKey(metric: metric, breakdown: activeBreakdown, range: range)) {
+            consumeFocusIfPending()
             await reload()
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(60))
@@ -113,6 +127,20 @@ struct HistoryTabView: View {
                 await reload()
             }
         }
+        .onChange(of: history.focusRequest) { _, request in
+            guard request != nil else { return } // 被本页消费清空的那一拍不响应
+            consumeFocusIfPending()
+        }
+    }
+
+    /// 消费历史模块的定位请求并应用(alert-spike-route/02):切指标、清分项、范围
+    /// 取能装下该时刻的最小档,并在曲线上置顶该时刻的读数。请求一次性,消费即清。
+    private func consumeFocusIfPending() {
+        guard let request = history.consumeFocusRequest() else { return }
+        metric = request.metric
+        breakdown = nil
+        range = .minimal(containing: request.moment, now: Date())
+        pinnedMoment = request.moment
     }
 
     /// 生效分项(无分项的指标为 nil;回落规则与查询层同一条)。
@@ -146,7 +174,7 @@ struct HistoryTabView: View {
                 }
             }
             if let series, !series.isEmpty {
-                HistoryCurveView(series: series)
+                HistoryCurveView(series: series, pinnedMoment: pinnedMoment)
                     .frame(height: isCompact ? 160 : 220)
             } else {
                 emptyState
@@ -221,8 +249,13 @@ private struct QueryKey: Equatable {
 /// 悬停读数(history-hover/01):竖线贴**吸附点**(空桶吸最近非空点,全空不出)
 /// 横贯曲线区,浮层报「时刻 · 数值」——智能体页热力墙同配方(坐标反算 +
 /// overlay + ChartHoverGeometry;竖线贴点不贴光标,agent-tab/07 同语义)。
+/// 置顶读数(alert-spike-route/02):定位请求钉住告警时刻的常驻读数,竖线与浮层
+/// 同悬停样式;悬停优先,指针移开后置顶读数回来。
 struct HistoryCurveView: View {
     let series: HistorySeries
+    /// 置顶读数的时刻(alert-spike-route/02;nil = 无置顶)。吸附规则(时刻 →
+    /// 桶序号 → 向早)在 HistoryCurveHover.pinnedBucketIndex,纯函数单测钉死。
+    var pinnedMoment: Date?
 
     /// 折线上下的留白(线不贴轨道边)。
     private static let verticalInset: CGFloat = 8
@@ -234,6 +267,18 @@ struct HistoryCurveView: View {
     @State private var hoverIndex: Int?
     @State private var plotSize: CGSize = .zero
     @State private var tooltipSize: CGSize = .zero
+
+    /// 置顶桶序号(nil = 无置顶时刻 / 时刻不在窗内 / 之前没有有数桶):随当前
+    /// 曲线现算——换范围后该时刻仍在窗内就继续显示,离窗自然消失。
+    private var pinnedIndex: Int? {
+        guard let pinnedMoment else { return nil }
+        return HistoryCurveHover.pinnedBucketIndex(
+            momentSeconds: Int(pinnedMoment.timeIntervalSince1970),
+            startSeconds: series.startSeconds,
+            bucketSeconds: series.bucketSeconds,
+            values: series.values
+        )
+    }
 
     var body: some View {
         Canvas { context, size in
@@ -269,9 +314,15 @@ struct HistoryCurveView: View {
             // 序列换新后的残留态安静收起(评审 P2):越界(切范围桶数变短,
             // 下标越界直接崩)与空桶(轮询滑窗后同一 index 对上未落库的新末端桶)
             // 都不出浮层——空桶若显示会伪造「0 读数」,0 是真读数不许编。
+            // 置顶读数(alert-spike-route/02):悬停让位(悬停读数优先),指针移开
+            // 后回来;pinnedBucketIndex 契约只回有数桶,守卫照悬停同式防御。
             if let hoverIndex, series.values.indices.contains(hoverIndex),
                series.values[hoverIndex] != nil {
                 hoverOverlay(hoverIndex)
+            } else if let pinnedIndex,
+                      series.values.indices.contains(pinnedIndex),
+                      series.values[pinnedIndex] != nil {
+                hoverOverlay(pinnedIndex)
             }
         }
         .accessibilityHidden(true) // 数值信息由统计行的文字承载

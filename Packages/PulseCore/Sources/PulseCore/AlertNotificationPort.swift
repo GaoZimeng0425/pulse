@@ -37,12 +37,16 @@ public struct AlertNotificationPayload: Equatable, Sendable {
     public let title: String
     public let body: String
     public let route: AlertRoute
+    /// 告警触发时刻(alert-spike-route/02):有历史锚点的种类携带,其余 nil
+    /// ——载荷不带,点开照旧只落 tab。
+    public let firedAt: Date?
 
-    public init(identifier: String, title: String, body: String, route: AlertRoute) {
+    public init(identifier: String, title: String, body: String, route: AlertRoute, firedAt: Date? = nil) {
         self.identifier = identifier
         self.title = title
         self.body = body
         self.route = route
+        self.firedAt = firedAt
     }
 }
 
@@ -50,6 +54,9 @@ public struct AlertNotificationPayload: Equatable, Sendable {
 public enum AlertNotificationContent {
     /// userInfo 里携带路由的键(点开通知 → 直达视图)。
     public static let routeUserInfoKey = "pulse.alertRoute"
+    /// userInfo 里携带告警触发时刻的键(alert-spike-route/02,与路由键并列;
+    /// 值 = epoch 秒,plist 安全)。键名单一出处,勿手拼。
+    public static let firedAtUserInfoKey = "pulse.alertFiredAt"
 
     /// 通知 identifier(种类+主体):同类同主体重发即替换;AlertCenter 的
     /// 已送达去重集合同用此键(alert-toast-flake/01)。单一出处,勿手拼。
@@ -59,7 +66,8 @@ public enum AlertNotificationContent {
 
     /// 告警 → 通知载荷。identifier 稳定(种类+主体):同类同主体重发即替换。
     /// alert-offender-outlets:body 追加归因(有 entries 才追加),系统通知与
-    /// 应用内提示行共用本函数——两出口「谁在吃」口径一致。
+    /// 应用内提示行共用本函数——两出口「谁在吃」口径一致。触发时刻只随有
+    /// 历史锚点的种类走(alert-spike-route/02),其余不带。
     public static func make(
         for occurrence: AlertOccurrence,
         offender: AlertOffenderSummary = .none
@@ -68,7 +76,8 @@ public enum AlertNotificationContent {
             identifier: identifier(kind: occurrence.kind, subjectKey: occurrence.subjectKey),
             title: title(for: occurrence),
             body: body(for: occurrence, offender: offender),
-            route: occurrence.kind.route
+            route: occurrence.kind.route,
+            firedAt: occurrence.kind.historyAnchorMetric != nil ? occurrence.firedAt : nil
         )
     }
 
@@ -121,9 +130,26 @@ public enum AlertNotificationContent {
         return base + AlertOffenderAttribution.bodyText(lead: lead, entries: offender.entries, metric: metric)
     }
 
+    /// 通知 userInfo(发送缝取此单出处,勿在适配器里手拼):路由恒带;载荷带
+    /// 触发时刻时加时刻键(epoch 秒)——点开通知 → 历史页直达尖峰(alert-spike-route/02)。
+    public static func userInfo(for payload: AlertNotificationPayload) -> [String: Any] {
+        var info: [String: Any] = [routeUserInfoKey: payload.route.userInfoValue]
+        if let firedAt = payload.firedAt {
+            info[firedAtUserInfoKey] = firedAt.timeIntervalSince1970
+        }
+        return info
+    }
+
     /// userInfo → 路由(缺失/未知值 = nil,调用方回落"只开窗不切页")。
     public static func route(from userInfo: [AnyHashable: Any]) -> AlertRoute? {
         guard let raw = userInfo[routeUserInfoKey] as? String else { return nil }
-        return AlertRoute(rawValue: raw)
+        return AlertRoute(userInfoValue: raw)
+    }
+
+    /// userInfo → 告警触发时刻(alert-spike-route/02):缺失/畸形 = nil,
+    /// 通知照旧只落 tab。
+    public static func firedAt(from userInfo: [AnyHashable: Any]) -> Date? {
+        guard let seconds = userInfo[firedAtUserInfoKey] as? Double else { return nil }
+        return Date(timeIntervalSince1970: seconds)
     }
 }

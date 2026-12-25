@@ -448,9 +448,10 @@ final class AlertEngineTests: XCTestCase {
     // MARK: - 路由(点通知直达)
 
     func testRouteMappingMatchesSpec() {
-        // 系统负载→总览、组 CPU→CPU 页、磁盘→磁盘页(工单验收三项);
-        // 新组内存落内存页(同构延伸,工单未点名)。
-        XCTAssertEqual(AlertKind.systemLoad.route.tab, .overview)
+        // 系统负载→历史页(alert-spike-route/02:锚点指标声明制,直达历史尖峰)、
+        // 组 CPU→CPU 页、磁盘→磁盘页;新组内存落内存页。
+        XCTAssertEqual(AlertKind.systemLoad.route, .history(.systemLoad))
+        XCTAssertEqual(AlertKind.systemLoad.route.tab, .history)
         XCTAssertEqual(AlertKind.groupCPU.route.tab, .cpu)
         // p4-uninstaller/06 拍板 Q8:容量类点开跳清理页(动手清 > 看数字)。
         XCTAssertEqual(AlertKind.diskAvailable.route.tab, .cleaner)
@@ -459,6 +460,17 @@ final class AlertEngineTests: XCTestCase {
         XCTAssertEqual(AlertKind.devServerIdle.route.tab, .services)
         // alert-spike-route/01:孤儿滞留落 CPU 页(孤儿组所在的组排行)。
         XCTAssertEqual(AlertKind.orphanLinger.route.tab, .cpu)
+    }
+
+    func testHistoryAnchorMetricDeclaredPerKind() {
+        // alert-spike-route/02:哪些告警有历史落点由种类自己声明——本票只有系统
+        // 负载(历史页今天只有全组合计曲线,组级告警等按组历史落地再接)。
+        XCTAssertEqual(AlertKind.systemLoad.historyAnchorMetric, .systemLoad)
+        XCTAssertNil(AlertKind.groupCPU.historyAnchorMetric)
+        XCTAssertNil(AlertKind.newGroupMemory.historyAnchorMetric)
+        XCTAssertNil(AlertKind.diskAvailable.historyAnchorMetric)
+        XCTAssertNil(AlertKind.devServerIdle.historyAnchorMetric)
+        XCTAssertNil(AlertKind.orphanLinger.historyAnchorMetric)
     }
 
     // MARK: - 预设默认值(与 spec 逐项钉死)

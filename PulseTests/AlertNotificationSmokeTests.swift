@@ -72,7 +72,7 @@ final class AlertNotificationSmokeTests: XCTestCase {
 
     func testRouteParsingRoundTripAndFallback() {
         let route = AlertNotificationContent.route(
-            from: [AlertNotificationContent.routeUserInfoKey: AlertRoute.disk.rawValue]
+            from: [AlertNotificationContent.routeUserInfoKey: AlertRoute.disk.userInfoValue]
         )
         XCTAssertEqual(route, .disk)
 
@@ -80,6 +80,47 @@ final class AlertNotificationSmokeTests: XCTestCase {
         XCTAssertNil(
             AlertNotificationContent.route(from: [AlertNotificationContent.routeUserInfoKey: "bogus"]),
             "未知路由 = nil"
+        )
+        // 历史路由(alert-spike-route/02):编码值带锚点指标,解码回到同一指标。
+        XCTAssertEqual(
+            AlertNotificationContent.route(
+                from: [AlertNotificationContent.routeUserInfoKey: AlertRoute.history(.systemLoad).userInfoValue]
+            ),
+            .history(.systemLoad)
+        )
+    }
+
+    /// 触发时刻(alert-spike-route/02):有历史锚点的种类载荷带 firedAt 与历史路由;
+    /// 其余种类不带。userInfo 编码再解码回到同一时刻;缺键 / 畸形值解析为 nil。
+    func testFiredAtCarriedByAnchoredKindsAndRoundTrips() {
+        let firedAt = Date(timeIntervalSince1970: 1_000_000)
+        let systemLoad = AlertNotificationContent.make(
+            for: AlertOccurrence(kind: .systemLoad, subjectKey: "system", value: 87, firedAt: firedAt)
+        )
+        XCTAssertEqual(systemLoad.route, .history(.systemLoad), "系统负载 → 历史页(锚点指标)")
+        XCTAssertEqual(systemLoad.firedAt, firedAt, "载荷带触发时刻")
+
+        let groupCPU = AlertNotificationContent.make(
+            for: AlertOccurrence(kind: .groupCPU, subjectKey: "x", subjectName: "X", value: 350, firedAt: firedAt)
+        )
+        XCTAssertNil(groupCPU.firedAt, "无锚点种类不带触发时刻")
+
+        let info = AlertNotificationContent.userInfo(for: systemLoad)
+        XCTAssertEqual(AlertNotificationContent.firedAt(from: info), firedAt, "编码再解码回到同一时刻")
+        XCTAssertEqual(AlertNotificationContent.route(from: info), .history(.systemLoad))
+
+        XCTAssertNil(AlertNotificationContent.firedAt(from: [:]), "缺键 = nil")
+        XCTAssertNil(
+            AlertNotificationContent.firedAt(from: [AlertNotificationContent.firedAtUserInfoKey: "not-a-number"]),
+            "畸形值 = nil"
+        )
+        // 无时刻的载荷不写时刻键(照旧只落 tab)。
+        let bare = AlertNotificationPayload(
+            identifier: "x", title: "t", body: "b", route: .cpu, firedAt: nil
+        )
+        XCTAssertNil(
+            AlertNotificationContent.firedAt(from: AlertNotificationContent.userInfo(for: bare)),
+            "无时刻载荷不编时刻键"
         )
     }
 
@@ -128,10 +169,67 @@ final class AlertNotificationSmokeTests: XCTestCase {
             }
             defer { NotificationCenter.default.removeObserver(token) }
 
-            router.activate(tab: .disk)
+            router.activate(route: .disk, firedAt: nil)
 
             XCTAssertEqual(landing.pendingTab, .disk, "主窗口出现时消费落点")
             XCTAssertEqual(received, .disk, "广播载荷带 tab")
+            XCTAssertNil(landing.consumePendingFocus(), "无历史锚点的跳转不带定位请求")
+        }
+    }
+
+    /// 历史定位(alert-spike-route/02):路由带锚点指标 + 通知带触发时刻 → 落点
+    /// 记下定位请求并随广播带出;不带时刻的通知照旧只落 tab。
+    func testRouterActivationCarriesHistoryFocus() {
+        MainActor.assumeIsolated {
+            let landing = MainWindowLanding()
+            let router = AlertNotificationRouter(landing: landing)
+            var broadcastFocus: HistoryFocusRequest?
+            let token = NotificationCenter.default.addObserver(
+                forName: MainWindowLanding.openMainWindowNotification,
+                object: nil,
+                queue: .main
+            ) { notification in
+                broadcastFocus = MainWindowLanding.focus(from: notification.userInfo ?? [:])
+            }
+            defer { NotificationCenter.default.removeObserver(token) }
+
+            let moment = Date(timeIntervalSince1970: 1_000_000)
+            router.activate(route: .history(.systemLoad), firedAt: moment)
+
+            XCTAssertEqual(landing.pendingTab, .history)
+            XCTAssertEqual(broadcastFocus, HistoryFocusRequest(metric: .systemLoad, moment: moment), "广播带定位请求")
+            XCTAssertEqual(
+                landing.consumePendingFocus(),
+                HistoryFocusRequest(metric: .systemLoad, moment: moment),
+                "冷开窗时主窗口出现再消费"
+            )
+            XCTAssertNil(landing.consumePendingFocus(), "消费后清空")
+
+            // 不带时刻:只落 tab,无定位请求。
+            router.activate(route: .history(.systemLoad), firedAt: nil)
+            XCTAssertNil(landing.consumePendingFocus(), "没带该键的通知照旧只落 tab")
+        }
+    }
+
+    /// 落点存取(alert-spike-route/02):stash 带 focus → 消费拿到同一请求、消费后
+    /// 清空;clearPending 连带清;不带请求的调用方行为不变。
+    func testLandingFocusStashConsumeAndClear() {
+        MainActor.assumeIsolated {
+            let landing = MainWindowLanding()
+            let request = HistoryFocusRequest(metric: .systemLoad, moment: Date(timeIntervalSince1970: 5))
+
+            landing.stash(tab: .history, rankingID: nil, focus: request)
+            XCTAssertEqual(landing.consumePendingFocus(), request)
+            XCTAssertNil(landing.consumePendingFocus(), "一次性:消费后清空")
+
+            landing.stash(tab: .cpu, rankingID: nil, focus: request)
+            landing.clearPending()
+            XCTAssertNil(landing.consumePendingFocus(), "clearPending 连带清定位请求")
+
+            // 存量调用方(弹窗「查看全部」)不带 focus:行为不变。
+            landing.stash(tab: .cpu, rankingID: "card", focus: nil)
+            XCTAssertNil(landing.consumePendingFocus())
+            XCTAssertEqual(landing.consumePendingRankingID(), "card")
         }
     }
 }

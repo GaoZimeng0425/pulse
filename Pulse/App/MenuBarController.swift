@@ -266,10 +266,13 @@ final class MenuBarController: NSObject {
             let tab = (note.userInfo?[tabKey] as? String)
                 .flatMap(MetricTab.init(rawValue:))
             let rankingID = note.userInfo?[rankingKey] as? String
+            // 历史定位请求(alert-spike-route/02)与 tab 同式先在隔离域外解出;
+            // 解码函数本身 nonisolated,冷开窗时随落点一起 stash。
+            let focus = note.userInfo.flatMap(MainWindowLanding.focus(from:))
             Task { @MainActor in
                 guard let self else { return }
                 if let tab, !self.monitor.mainWindowVisible {
-                    self.landing.stash(tab: tab, rankingID: rankingID)
+                    self.landing.stash(tab: tab, rankingID: rankingID, focus: focus)
                 }
                 self.closePanel()
                 MainWindowBridge.open()
