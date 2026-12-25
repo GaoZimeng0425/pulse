@@ -328,6 +328,9 @@ public enum McpEyesText {
         switch AlertKind(rawValue: kind) {
         case .diskAvailable:
             PulseFormat.diskCapacity(UInt64(max(0, value)))
+        case .orphanLinger:
+            // 滞留读数原生单位 = 秒(alert-spike-route/01),按时长报,不当百分比。
+            PulseFormat.duration(seconds: value)
         default:
             PulseFormat.cpuPercent(value)
         }

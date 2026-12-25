@@ -292,6 +292,108 @@ final class AlertEngineTests: XCTestCase {
         XCTAssertTrue(sampling([group(late, name: "Late", memoryGB: 5)]).isEmpty)
     }
 
+    // MARK: - 孤儿滞留(alert-spike-route/01)
+
+    /// 孤儿喂食行快捷构造。
+    private func orphan(_ pid: pid_t, name: String = "node", linger: TimeInterval) -> AlertOrphanSnapshot {
+        AlertOrphanSnapshot(pid: pid, name: name, lingerSeconds: linger)
+    }
+
+    func testOrphanLingerFiresAfterThreeConsecutiveBreachesOnce() {
+        // 阈值 1800s(预设 30 分钟):滞留读数连续 3 次越阈 → 第 3 轮发一次;
+        // 之后保持「触发中」不重复发(持续性告警既有语义)。
+        var engine = AlertEngine()
+        let settings = policies(.orphanLinger, threshold: 1800, cooldown: 600)
+        var now = t0
+
+        func feed(_ linger: TimeInterval) -> [AlertEvent] {
+            let events = engine.record(.orphans([orphan(42, linger: linger)]), now: now, settings: settings)
+            now = now.addingTimeInterval(5)
+            return events
+        }
+
+        XCTAssertNil(feed(1810).only, "第 1 次越阈不发")
+        XCTAssertNil(feed(1815).only, "第 2 次越阈不发")
+        guard case let .fired(occurrence) = feed(1820).only else {
+            return XCTFail("连续 3 次越阈应触发")
+        }
+        XCTAssertEqual(occurrence.kind, .orphanLinger)
+        XCTAssertEqual(occurrence.subjectKey, "orphan|42", "主体键 = orphan|pid(单一出处)")
+        XCTAssertEqual(occurrence.subjectName, "node")
+        XCTAssertEqual(occurrence.value, 1820, accuracy: 0.001)
+        // 已在发:后续越阈轮不重复发。
+        XCTAssertTrue(feed(1825).isEmpty, "触发中不重复发")
+    }
+
+    func testOrphanVanishResolvesImmediately() {
+        // 进程退出(本轮不在场)→ firing 立即解除;候选态安静丢弃。
+        var engine = AlertEngine()
+        let settings = policies(.orphanLinger, threshold: 1800)
+        var now = t0
+
+        func feed(_ snapshots: [AlertOrphanSnapshot]) -> [AlertEvent] {
+            let events = engine.record(.orphans(snapshots), now: now, settings: settings)
+            now = now.addingTimeInterval(5)
+            return events
+        }
+
+        for linger in [1810.0, 1815, 1820] {
+            _ = feed([orphan(42, linger: linger)])
+        }
+        guard case let .resolved(kind, subject) = feed([]).only else {
+            return XCTFail("进程消失应立即解除")
+        }
+        XCTAssertEqual(kind, .orphanLinger)
+        XCTAssertEqual(subject, "orphan|42")
+    }
+
+    func testOrphanPIDReuseResolvesOldSubjectAndRestarts() {
+        // pid 复用(同一主体键的滞留读数倒退)= 旧进程已退场:旧告警立即解除、
+        // 状态清空;新进程从头计(读数低 → 进入 streak 重数)。
+        var engine = AlertEngine()
+        let settings = policies(.orphanLinger, threshold: 1800)
+        var now = t0
+
+        func feed(_ linger: TimeInterval) -> [AlertEvent] {
+            let events = engine.record(.orphans([orphan(42, linger: linger)]), now: now, settings: settings)
+            now = now.addingTimeInterval(5)
+            return events
+        }
+
+        for linger in [1810.0, 1815, 1820] {
+            _ = feed(linger)
+        }
+        guard case let .resolved(kind, subject) = feed(5).only else {
+            return XCTFail("滞留读数倒退 = pid 复用,旧主体应立即解除")
+        }
+        XCTAssertEqual(kind, .orphanLinger)
+        XCTAssertEqual(subject, "orphan|42")
+        // 新主体从头计:读数重新爬到阈上且连续 3 次,才再次触发。
+        XCTAssertTrue(feed(1810).isEmpty, "新主体 streak 从 0 起算,第 1 次不发")
+        XCTAssertTrue(feed(1815).isEmpty)
+        guard case .fired = feed(1820).only else {
+            return XCTFail("新主体连续 3 次越阈应再次触发")
+        }
+    }
+
+    func testOrphanRuleDisabledSkipsEvaluationButFeedStillResolves() {
+        // 规则关着:不评估(与系统负载同构);喂食照常推进(消失解除仍发生——
+        // 状态不留错账)。计时推进本体在 OrphanLingerTracker(AlertCenter 侧)。
+        var engine = AlertEngine()
+        let settings = policies(.orphanLinger, enabled: false, threshold: 1800)
+        var now = t0
+        for round in 0 ..< 5 {
+            let events = engine.record(
+                .orphans([orphan(42, linger: 1810 + Double(round) * 5)]),
+                now: now,
+                settings: settings
+            )
+            XCTAssertTrue(events.isEmpty, "规则关着不评估")
+            now = now.addingTimeInterval(5)
+        }
+        XCTAssertTrue(engine.record(.orphans([]), now: now, settings: settings).isEmpty)
+    }
+
     // MARK: - 设置变更 / 开关
 
     func testConfigChangeResolvesFiringAndResetsStreaks() {
@@ -355,6 +457,8 @@ final class AlertEngineTests: XCTestCase {
         XCTAssertEqual(AlertKind.newGroupMemory.route.tab, .memory)
         // tab-regroup/01:dev server 卡迁服务页,闲置告警落点跟卡走。
         XCTAssertEqual(AlertKind.devServerIdle.route.tab, .services)
+        // alert-spike-route/01:孤儿滞留落 CPU 页(孤儿组所在的组排行)。
+        XCTAssertEqual(AlertKind.orphanLinger.route.tab, .cpu)
     }
 
     // MARK: - 预设默认值(与 spec 逐项钉死)
@@ -368,6 +472,12 @@ final class AlertEngineTests: XCTestCase {
         XCTAssertNil(AlertKind.newGroupMemory.preset.sustain)
         XCTAssertEqual(AlertKind.diskAvailable.preset.threshold, Double(20 * 1_073_741_824))
         XCTAssertNil(AlertKind.diskAvailable.preset.sustain)
+        // 孤儿滞留(alert-spike-route/01):阈值原生单位 = 秒(默认 30 分钟),
+        // 无持续时长要求,冷却 600s。
+        XCTAssertEqual(AlertKind.orphanLinger.preset.threshold, 30 * 60)
+        XCTAssertEqual(AlertKind.orphanLinger.preset.direction, .above)
+        XCTAssertNil(AlertKind.orphanLinger.preset.sustain)
+        XCTAssertEqual(AlertKind.orphanLinger.preset.cooldown, 600)
         // 迟滞系数与进出次数是引擎常量。
         XCTAssertEqual(AlertEngine.minimumConsecutiveEnter, 3)
         XCTAssertEqual(AlertEngine.exitConsecutive, 6)

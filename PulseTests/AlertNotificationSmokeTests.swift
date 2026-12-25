@@ -53,6 +53,23 @@ final class AlertNotificationSmokeTests: XCTestCase {
         )
     }
 
+    /// 孤儿滞留文案(alert-spike-route/01):标题固定,正文点名进程与滞留时长
+    /// (进程名 PulseFormat.processName 口径、时长 PulseFormat.duration 口径)。
+    func testOrphanLingerContentText() {
+        let occurrence = AlertOccurrence(
+            kind: .orphanLinger,
+            subjectKey: "orphan|42",
+            subjectName: "node",
+            value: 2145,
+            firedAt: Date(timeIntervalSince1970: 1_000_000)
+        )
+        let payload = AlertNotificationContent.make(for: occurrence)
+        XCTAssertEqual(payload.title, "孤儿进程滞留")
+        XCTAssertEqual(payload.body, "「node」已成为孤儿 35 分 45 秒,确认是否还需要。")
+        XCTAssertEqual(payload.route, .cpu)
+        XCTAssertEqual(payload.identifier, "orphanLinger|orphan|42")
+    }
+
     func testRouteParsingRoundTripAndFallback() {
         let route = AlertNotificationContent.route(
             from: [AlertNotificationContent.routeUserInfoKey: AlertRoute.disk.rawValue]

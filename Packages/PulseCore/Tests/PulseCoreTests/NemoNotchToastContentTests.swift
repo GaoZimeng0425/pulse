@@ -102,6 +102,17 @@ final class NemoNotchToastContentTests: XCTestCase {
         XCTAssertNil(made)
     }
 
+    /// 孤儿滞留(alert-spike-route/01):不进 toast(卡只收「谁在消耗资源」类,
+    /// 与 dev server 闲置同例)。
+    func testOrphanLingerYieldsNil() {
+        let made = NemoNotchToastContent.make(
+            for: fired(.orphanLinger, subjectKey: "orphan|42", subjectName: "node", value: 1810),
+            offender: .none,
+            jumpBundleId: nil
+        )
+        XCTAssertNil(made)
+    }
+
     /// key 消毒:契约禁 `::`(stableKey 里的路径/worktree 名不该炸,但硬防线必须有),且钳 128。
     func testKeySanitizesDoubleColonAndClamps() {
         let dirty = fired(.groupCPU, subjectKey: String(repeating: "a::", count: 100), value: 400)

@@ -74,7 +74,8 @@ public struct NemoNotchToastEnvelope: Encodable, Sendable {
 /// 告警 → toast 载荷(纯拼装,单测钉死文案与契约上限)。
 ///
 /// 四类进 toast(2026-11-01 拍板:A + 磁盘不足):系统负载 / 组 CPU / 新组内存 /
-/// 磁盘不足;dev server 闲置与「谁在消耗资源」无关,返回 nil 不发。
+/// 磁盘不足;dev server 闲置与孤儿滞留(alert-spike-route/01)同例——卡只收
+/// 「谁在消耗资源」类,返回 nil 不发。
 public enum NemoNotchToastContent {
     /// 契约上限(NemoNotch 侧超限即 400,拼装侧必须钳住)。
     public static let titleLimit = 120
@@ -140,7 +141,7 @@ public enum NemoNotchToastContent {
                 icon: "sf:internaldrive",
                 jumpBundleId: jumpBundleId
             )
-        case .devServerIdle:
+        case .devServerIdle, .orphanLinger:
             return nil
         }
     }

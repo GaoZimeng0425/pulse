@@ -80,6 +80,7 @@ public enum AlertNotificationContent {
         case .newGroupMemory: return "新组「\(subject ?? "未知")」占用大量内存"
         case .diskAvailable: return "磁盘空间不足"
         case .devServerIdle: return "dev server 长时间闲置"
+        case .orphanLinger: return "孤儿进程滞留"
         }
     }
 
@@ -99,6 +100,10 @@ public enum AlertNotificationContent {
             return "可用 \(PulseFormat.diskCapacity(UInt64(max(0, occurrence.value)))),剩余空间紧张。"
         case .devServerIdle:
             return "「\(occurrence.subjectName ?? "dev server")」已闲置 \(PulseFormat.duration(seconds: occurrence.value)),确认一下是否还需要。"
+        case .orphanLinger:
+            // 主体名 = 进程名(AlertCenter 喂食时已按 PulseFormat.processName 取好,
+            // 兜底分支理论不可达,不硬造名字)。
+            return "「\(occurrence.subjectName ?? "进程")」已成为孤儿 \(PulseFormat.duration(seconds: occurrence.value)),确认是否还需要。"
         }
         // 磁盘/dev server 无归因不硬造(上方已 return);CPU/内存类有归因进程才
         // 追加——正文两行内点名「谁在吃」,组名随引导语带出(系统级告警组名

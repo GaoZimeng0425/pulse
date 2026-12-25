@@ -11,7 +11,7 @@ import Foundation
 // 要求的规则还要跨越该时长),退出需连续 `exitConsecutive` 次低于阈值∓20%——
 // 阈值附近抖动的读数落进迟滞带,两侧计数都清零,不会连环轰炸。
 
-/// 告警规则种类(五条预设,spec)。
+/// 告警规则种类(五条预设,spec;孤儿滞留为第六条,alert-spike-route/01)。
 public enum AlertKind: String, CaseIterable, Codable, Identifiable, Sendable {
     /// 系统 CPU 负载 >70% 持续 5 分钟(每核 tick 口径,同菜单栏数字)。
     case systemLoad
@@ -23,6 +23,9 @@ public enum AlertKind: String, CaseIterable, Codable, Identifiable, Sendable {
     case diskAvailable
     /// dev server 闲置 >24h(工单 08:数据源 = dev server finder 闲置环)。
     case devServerIdle
+    /// 孤儿进程滞留(alert-spike-route/01):进程成为孤儿并滞留超过阈值;
+    /// 逐进程判定,数据源 = OrphanLingerTracker 每轮折出的滞留读数。
+    case orphanLinger
 
     public var id: String {
         rawValue
@@ -42,6 +45,12 @@ public enum AlertKind: String, CaseIterable, Codable, Identifiable, Sendable {
         case .devServerIdle:
             // 阈值 = 闲置秒数(默认 24h);设置页以小时编辑(AlertSettingsView)。
             AlertKindPreset(threshold: 24 * 3600, direction: .above, sustain: nil, cooldown: 600)
+        case .orphanLinger:
+            // 阈值 = 滞留秒数(默认 30 分钟);设置页以分钟编辑(AlertSettingsView)。
+            // 取 30 分钟:孤儿的口径已排除 App / 项目 / launchd 域,留下的多半是
+            // 人该过问的,不必等太久;也不短到一次正常的 agent 交接间隙就响
+            // (alert-spike-route/01 票面记档)。
+            AlertKindPreset(threshold: 30 * 60, direction: .above, sustain: nil, cooldown: 600)
         }
     }
 
@@ -53,11 +62,12 @@ public enum AlertKind: String, CaseIterable, Codable, Identifiable, Sendable {
         case .newGroupMemory: "新组内存"
         case .diskAvailable: "磁盘可用"
         case .devServerIdle: "dev server 闲置"
+        case .orphanLinger: "孤儿进程滞留"
         }
     }
 
-    /// 数据源是否已接线(设置页只展示已接线的)。五条已全部接线:dev server
-    /// 闲置的喂食随工单 08 落地(dev server finder 每轮盘点)。
+    /// 数据源是否已接线(设置页只展示已接线的)。dev server 闲置的喂食随工单 08
+    /// 落地;孤儿滞留的喂食随 alert-spike-route/01 落地(孤儿滞留计时每轮推进)。
     public var isDataSourceWired: Bool {
         true
     }
@@ -66,7 +76,8 @@ public enum AlertKind: String, CaseIterable, Codable, Identifiable, Sendable {
     /// 磁盘容量不足 → **清理页**(p4-uninstaller/06 拍板 Q8):那个时刻用户的
     /// 下一步永远是「动手清」而不是「看数字」;吞吐类磁盘告警目前不存在,
     /// 将来若加仍落磁盘页。dev server 闲置 → **服务页**(tab-regroup/01):
-    /// 卡在哪、落点在哪,点开通知直接看到闲置的那台服务。
+    /// 卡在哪、落点在哪,点开通知直接看到闲置的那台服务。孤儿滞留 → **CPU 页**
+    /// (alert-spike-route/01):孤儿组所在的组排行,点开通知直接看到那批孤儿。
     public var route: AlertRoute {
         switch self {
         case .systemLoad: .overview
@@ -74,6 +85,7 @@ public enum AlertKind: String, CaseIterable, Codable, Identifiable, Sendable {
         case .groupCPU: .cpu
         case .newGroupMemory: .memory
         case .diskAvailable: .cleaner
+        case .orphanLinger: .cpu
         }
     }
 }
@@ -202,12 +214,27 @@ public struct AlertDevServerSnapshot: Sendable {
     }
 }
 
-/// 引擎喂食:采样轮(系统负载 + 全部组)、磁盘容量读数或 dev server 盘点,
-/// 各自按其到达节奏推进。
+/// 孤儿滞留喂食行(alert-spike-route/01;OrphanLingerTracker 每轮产出):
+/// 滞留秒数 = 从观察到成为孤儿的那轮起算(口径见 GLOSSARY「孤儿滞留」)。
+public struct AlertOrphanSnapshot: Equatable, Sendable {
+    public let pid: pid_t
+    public let name: String
+    public let lingerSeconds: TimeInterval
+
+    public init(pid: pid_t, name: String, lingerSeconds: TimeInterval) {
+        self.pid = pid
+        self.name = name
+        self.lingerSeconds = lingerSeconds
+    }
+}
+
+/// 引擎喂食:采样轮(系统负载 + 全部组)、磁盘容量读数、dev server 盘点或
+/// 孤儿滞留盘点,各自按其到达节奏推进。
 public enum AlertFeed: Sendable {
     case sampling(systemCPULoad: Double, groups: [AlertGroupSnapshot])
     case disk(availableBytes: Int64)
     case devServers([AlertDevServerSnapshot])
+    case orphans([AlertOrphanSnapshot])
 }
 
 /// 一次实际发出的告警(fired 事件的载荷):通知与设置页"触发中"都消费它。
@@ -292,6 +319,9 @@ public struct AlertEngine: Sendable {
         var lastFiredAt: Date?
         /// 组主体的观察序龄(出生=0,每喂一轮 +1);系统/磁盘主体不用。
         var age = 0
+        /// 孤儿主体的上一轮滞留读数(其余主体不用)。滞留读数在场期间单调不减,
+        /// 倒退 = 同 pid 的新进程(pid 复用),据它判别新 incarnation。
+        var lastLinger: TimeInterval?
 
         enum Phase: Equatable {
             case idle
@@ -353,6 +383,8 @@ public struct AlertEngine: Sendable {
             }
         case let .devServers(servers):
             events += ingestDevServers(servers, now: now, settings: settings)
+        case let .orphans(orphans):
+            events += ingestOrphans(orphans, now: now, settings: settings)
         }
         return events
     }
@@ -379,6 +411,50 @@ public struct AlertEngine: Sendable {
                 subjectKey: Self.devServerSubjectKey(pid: server.pid),
                 subjectName: server.name,
                 value: server.idleSeconds,
+                policy: policy, now: now,
+                ageWindow: nil
+            )
+        }
+        return events
+    }
+
+    // MARK: 孤儿滞留喂食(alert-spike-route/01):消失解除 / pid 复用判别 / 逐主体评估
+
+    /// 孤儿主体的规范键(pid 唯一;与 dev server 同构,单一出处勿手拼)。
+    public static func orphanSubjectKey(pid: pid_t) -> String {
+        "orphan|\(pid)"
+    }
+
+    private mutating func ingestOrphans(
+        _ orphans: [AlertOrphanSnapshot], now: Date, settings: AlertEvaluationSettings
+    ) -> [AlertEvent] {
+        var events: [AlertEvent] = []
+        let presentKeys = Set(orphans.map { Self.orphanSubjectKey(pid: $0.pid) })
+        // 消失解除与 dev server / 组同构:进程退出、或重新归到项目 / App 等
+        // (本轮不在场)→ 立即解除。规则关着也处置——状态不再有评估入口,
+        // 留着只会错账。
+        events += resolveVanished { ref in
+            ref.kind == .orphanLinger && !presentKeys.contains(ref.subjectKey)
+        }
+        for orphan in orphans {
+            let key = Self.orphanSubjectKey(pid: orphan.pid)
+            let ref = SubjectRef(kind: .orphanLinger, subjectKey: key)
+            // pid 复用判别:滞留读数在场期间单调不减(同一进程从固定观察点起算),
+            // 倒退 = 同一 pid 的新进程(身份三元组已变,OrphanLingerTracker 已从头
+            // 起算)——旧主体立即解除并清状态,新主体从头计。
+            if let last = subjects[ref]?.lastLinger, orphan.lingerSeconds < last {
+                if subjects[ref]?.phase == .firing {
+                    events.append(.resolved(kind: .orphanLinger, subjectKey: key))
+                }
+                subjects.removeValue(forKey: ref)
+            }
+            subjects[ref, default: SubjectState()].lastLinger = orphan.lingerSeconds
+            guard let policy = settings[.orphanLinger], policy.isEnabled else { continue }
+            events += evaluate(
+                kind: .orphanLinger,
+                subjectKey: key,
+                subjectName: orphan.name,
+                value: orphan.lingerSeconds,
                 policy: policy, now: now,
                 ageWindow: nil
             )
