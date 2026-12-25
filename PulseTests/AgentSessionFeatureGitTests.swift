@@ -126,8 +126,18 @@ final class AgentSessionFeatureGitTests: XCTestCase {
         ))
     }
 
+    /// 「等某事发生」的墙钟预算。期限只管后台任务(detached utility → MainActor 回跳)的
+    /// 调度延迟:采不采、按哪一档节流全由注入的 takenAt 决定,与墙钟无关——所以放宽期限
+    /// 不削弱任何断言,只是不再把「机器忙」误报成「功能没做」。原为 2s:2026-12-25 实测
+    /// 12 核机器 1 分钟负载 190–290 时,全量门禁里 `testChangedDirSetUsesShortInterval`
+    /// 被饿过期限而假红,单跑即绿。反向等待(确认「没有发生」)不走这个预算。
+    private static let schedulingBudget: TimeInterval = 10
+
     /// 等后台采集批落到 gitStatuses(detached → MainActor 回跳)。
-    private func settleGit(_ feature: AgentSessionFeature, timeout: TimeInterval = 2) async {
+    private func settleGit(
+        _ feature: AgentSessionFeature,
+        timeout: TimeInterval = AgentSessionFeatureGitTests.schedulingBudget
+    ) async {
         let deadline = Date().addingTimeInterval(timeout)
         while feature.gitStatuses.isEmpty, Date() < deadline {
             try? await Task.sleep(nanoseconds: 20_000_000)
@@ -171,7 +181,7 @@ final class AgentSessionFeatureGitTests: XCTestCase {
 
         // +16s:稳态档到点,再采。
         feature.onRound(round(at: t0.addingTimeInterval(16), pids: [42]))
-        let deadline = Date().addingTimeInterval(2)
+        let deadline = Date().addingTimeInterval(Self.schedulingBudget)
         while git.callLog.count < 2, Date() < deadline {
             try? await Task.sleep(nanoseconds: 20_000_000)
         }
@@ -193,7 +203,7 @@ final class AgentSessionFeatureGitTests: XCTestCase {
         // cwd 集变化走 5s 档,立即可采——这正是「新会话分支别等一轮长的」。
         sessions.addEntry(pid: 43, cwd: "/repo2")
         feature.onRound(round(at: t0.addingTimeInterval(6), pids: [42, 43]))
-        let deadline = Date().addingTimeInterval(2)
+        let deadline = Date().addingTimeInterval(Self.schedulingBudget)
         while git.callLog.count < 2, Date() < deadline {
             try? await Task.sleep(nanoseconds: 20_000_000)
         }
@@ -229,7 +239,10 @@ final class AgentSessionFeatureGitTests: XCTestCase {
     // MARK: - 盘点闸(agent-scan-cost)
 
     /// 等盘点落到 snapshot(detached → MainActor 回跳)。
-    private func settleSnapshot(_ feature: AgentSessionFeature, timeout: TimeInterval = 2) async {
+    private func settleSnapshot(
+        _ feature: AgentSessionFeature,
+        timeout: TimeInterval = AgentSessionFeatureGitTests.schedulingBudget
+    ) async {
         let deadline = Date().addingTimeInterval(timeout)
         while feature.snapshot.claudeSessions.isEmpty, Date() < deadline {
             try? await Task.sleep(nanoseconds: 20_000_000)

@@ -4,8 +4,8 @@ import SwiftUI
 // MARK: - 会话子页两卡(agent-tab/08)
 
 //
-// 子页骨架:两家各一张卡(Claude Code / ZCode),卡头右侧计数,卡身每个会话一块
-// lift 小块。块分左右两半:
+// 子页骨架:三家各一张卡(Claude Code / ZCode / OpenCode),卡头右侧计数,卡身每个会话
+// 一块 lift 小块。块分左右两半:
 // · 左 = 这是谁、在干什么:图标 + 项目名(后接 worktree / 分支 / 未提交 / 状态 chip)
 //   → 摘要 → 路径 → 元信息;
 // · 右 = 带标签的读数块(`AgentSessionMetric`:标签 → 读数 → meter → 注脚)。
@@ -348,6 +348,96 @@ struct ZCodeSessionsCardView: View {
     }
 }
 
+// MARK: - OpenCode(agent-opencode/01)
+
+/// OpenCode 会话卡:一个在跑的客户端实例一块——项目 + 启动形态 / 会话标题 /
+/// agent · 模型 · 运行时长 · 子会话 · pid;右「Token <合计>」+「输入 X · 输出 Y」。
+/// 实例是 TUI / run / mini / acp 的客户端进程(后台服务 `serve` 不算,它不持有界面
+/// 会话)。忙闲不可知(会话库的状态列实测为空),名称后的芯片写客观的启动形态,
+/// 不写「在跑 / 空闲」。
+struct OpenCodeSessionsCardView: View {
+    let sessions: [OpenCodeAgentSessionStatus]
+    /// 工作目录 → git 状态(agent-git-status/01);缺省空表(非 Live 装配)。
+    var gitStatuses: [String: SessionGitStatus] = [:]
+    /// 弹窗紧凑档。
+    var isCompact = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            CardHeader(symbolName: "curlybraces", title: "OpenCode", tint: agentsAccent) {
+                if !sessions.isEmpty {
+                    AgentSessionCount(text: "\(sessions.count) 个实例")
+                }
+            }
+            if sessions.isEmpty {
+                CardEmptyState(
+                    title: "没有在跑的 OpenCode",
+                    detail: "opencode 启动后,这里列出项目、当前模型与 token 用量"
+                )
+            } else {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(sessions) { session in
+                        tile(session)
+                    }
+                }
+            }
+        }
+        .cardShell(compact: isCompact)
+    }
+
+    private func tile(_ session: OpenCodeAgentSessionStatus) -> some View {
+        let location = agentSessionLocation(session.cwd)
+        let git = gitStatuses[session.cwd]
+        return AgentSessionTile(
+            systemImage: "curlybraces",
+            tint: agentsAccent,
+            name: location?.project ?? session.projectName,
+            worktree: location?.worktree,
+            branch: git?.branch,
+            dirty: git?.dirty ?? false,
+            summary: session.title,
+            path: location?.displayPath,
+            meta: meta(session),
+            compact: isCompact
+        ) {
+            ChipView(
+                text: session.mode.label,
+                tint: Surface.inkTertiary,
+                profile: .inline,
+                help: session.mode.help
+            )
+        } metric: {
+            AgentSessionMetric(
+                label: "Token",
+                value: session.tokens.map { agentTokenText($0.total) } ?? "—",
+                fraction: nil,
+                caption: session.tokenCaption,
+                compact: isCompact
+            )
+            .help("该会话自身的 token 用量(不含子会话):数值为合计,注脚分输入与输出")
+        }
+    }
+
+    /// 元信息:agent 名 · 模型 · 运行时长 · 子会话 N · pid(缺失项省略,不占位)。
+    private func meta(_ session: OpenCodeAgentSessionStatus) -> String {
+        var parts: [String] = []
+        if let agent = session.agentName {
+            parts.append(agent)
+        }
+        if let model = session.model {
+            parts.append(model.displayName)
+        }
+        if let ageSeconds = session.ageSeconds {
+            parts.append("运行 \(PulseFormat.duration(seconds: ageSeconds))")
+        }
+        if session.childSessionCount > 0 {
+            parts.append("子会话 \(session.childSessionCount)")
+        }
+        parts.append("pid \(session.pid)")
+        return parts.joined(separator: " · ")
+    }
+}
+
 #Preview("会话子页") {
     let claudeSessions = [
         ClaudeAgentSessionStatus(
@@ -372,6 +462,28 @@ struct ZCodeSessionsCardView: View {
             totalAgents: 2, totalTokens: nil, updatedAgoSeconds: 3600
         ),
     ]
+    let opencodeSessions = [
+        OpenCodeAgentSessionStatus(
+            pid: 48210, projectName: "pulse", cwd: "/Users/x/pulse", mode: .tui,
+            title: "接入 OpenCode 会话卡", agentName: "build",
+            model: OpenCodeModelResolver.Resolution(
+                model: OpenCodeModelRef(providerID: "zhipuai-coding-plan", modelID: "glm-5.3", variant: "max"),
+                source: .session
+            ),
+            ageSeconds: 13540, tokens: OpenCodeTokenCounts(
+                input: 1_500_000,
+                output: 2000,
+                reasoning: 300,
+                cacheRead: 900_000,
+                cacheWrite: 40000
+            ),
+            childSessionCount: 2
+        ),
+        OpenCodeAgentSessionStatus(
+            pid: 49314, projectName: "nemo", cwd: "/Users/x/nemo", mode: .run,
+            title: nil, agentName: nil, model: nil, ageSeconds: 6, tokens: nil, childSessionCount: 0
+        ),
+    ]
     return VStack(spacing: 16) {
         ClaudeSessionsCardView(
             sessions: claudeSessions,
@@ -382,6 +494,10 @@ struct ZCodeSessionsCardView: View {
         )
         ZCodeSessionsCardView(
             sessions: zcodeSessions,
+            gitStatuses: ["/Users/x/pulse": SessionGitStatus(branch: "develop", dirty: false)]
+        )
+        OpenCodeSessionsCardView(
+            sessions: opencodeSessions,
             gitStatuses: ["/Users/x/pulse": SessionGitStatus(branch: "develop", dirty: false)]
         )
     }

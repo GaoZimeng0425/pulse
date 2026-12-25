@@ -1,11 +1,12 @@
 import Foundation
+import GRDB
 import PulseCore
 
-// MARK: - AI 助手会话文件读源(智能体 tab,agent-tab/01)
+// MARK: - AI 助手会话文件读源(智能体 tab,agent-tab/01;OpenCode 段 agent-opencode/01)
 
 //
 // ~/.claude 与 ~/.zcode 的纯文件读:注册表 / 用量快照 / 会话 jsonl 尾读 / 子代理
-// 目录计数 / ZCode metadata。都是用户自己主目录下的普通文件,无 TCC 权限;不执行
+// 目录计数 / ZCode metadata;OpenCode 段另读它自己的会话库(只读 SQL)与配置文件。都是用户自己主目录下的普通文件,无 TCC 权限;不执行
 // 任何 agent,不联网。读取节奏由 AgentSessionCatalog 节流(≥5s 一轮),本层只管
 // 一次性读对地方。解析与编排全在 PulseCore(AgentSessionModel,单测合成夹具)。
 
@@ -14,7 +15,9 @@ import PulseCore
 /// - `~/.claude/usage-snapshot.json`(订阅用量)
 /// - `~/.claude/projects/<cwd-slug>/<sessionId>.jsonl`(slug = cwd 的 "/"→"-")
 /// - `~/.zcode/cli/agents/sess_*/agent_*/metadata.json`(近窗按文件 mtime;清单与内容分读)
-struct LiveAgentSessionReader: AgentSessionReading {
+/// - `~/.local/share/opencode/opencode.db` 的 `session_v2` 表(回落旧表 `session`);
+///   配置 `~/.config/opencode/opencode.json(c)` 与工作目录向上的项目级配置
+struct LiveAgentSessionReader: AgentSessionReading, OpenCodeSessionReading {
     /// jsonl 尾读窗口:末 128KB(末条 assistant usage 记录远小于此;窗口头部的
     /// 半行由解析器自然丢弃)。
     private static let transcriptTailBytes = 128 * 1024
@@ -23,6 +26,8 @@ struct LiveAgentSessionReader: AgentSessionReading {
     private let usageSnapshotFile: URL
     private let projectsDirectory: URL
     private let zcodeAgentsDirectory: URL
+    private let opencodeDatabaseFile: URL
+    private let opencodeConfigDirectory: URL
 
     /// 无存储 FileManager(同 LiveAppCatalogSource 惯例:struct 纯函数集合,Sendable
     /// 由编译器自动合成;FileManager 每次调用点局部取 `.default`)。
@@ -32,6 +37,8 @@ struct LiveAgentSessionReader: AgentSessionReading {
         usageSnapshotFile = claudeRoot.appendingPathComponent("usage-snapshot.json")
         projectsDirectory = claudeRoot.appendingPathComponent("projects", isDirectory: true)
         zcodeAgentsDirectory = home.appending(path: ".zcode/cli/agents", directoryHint: .isDirectory)
+        opencodeDatabaseFile = home.appending(path: ".local/share/opencode/opencode.db")
+        opencodeConfigDirectory = home.appending(path: ".config/opencode", directoryHint: .isDirectory)
     }
 
     // MARK: Claude Code
@@ -132,6 +139,85 @@ struct LiveAgentSessionReader: AgentSessionReading {
     }
 
     func zcodeAgentMetadata(atPath path: String) -> Data? {
+        FileManager.default.contents(atPath: path)
+    }
+
+    // MARK: OpenCode
+
+    /// 会话表的列(与 OpenCode 会话行的字段一一对应)。列名是 OpenCode 的私有 schema:
+    /// 可选列缺了就在 SELECT 里补 NULL(行里如实为 nil);id / directory 缺了整表不识别。
+    private static let openCodeSessionColumns = [
+        "id", "parent_id", "directory", "title", "agent", "model",
+        "time_created", "time_updated", "time_archived",
+        "tokens_input", "tokens_output", "tokens_reasoning", "tokens_cache_read", "tokens_cache_write",
+    ]
+
+    func opencodeSessions(in directories: [String]) -> [OpenCodeSessionRecord] {
+        guard !directories.isEmpty,
+              FileManager.default.fileExists(atPath: opencodeDatabaseFile.path)
+        else { return [] }
+        // 只读硬保证用 PRAGMA query_only 而不是 SQLite readonly 模式:WAL 库的 -shm
+        // 需要可创建(ZCode 用量库同款,LiveAgentUsageReader)。busy 3 秒防 OpenCode
+        // 后台服务大事务写入的瞬间偶发繁忙。
+        var configuration = Configuration()
+        configuration.prepareDatabase { db in
+            try db.execute(sql: "PRAGMA query_only = 1")
+        }
+        configuration.busyMode = .timeout(3)
+        guard let database = try? DatabaseQueue(path: opencodeDatabaseFile.path, configuration: configuration) else {
+            return []
+        }
+
+        // 任一步失败(打不开 / 查询出错)都安静返回空:库在、表在不在是 OpenCode 的事。
+        return (try? database.read { db -> [OpenCodeSessionRecord] in
+            // 现行表 session_v2;没有再试旧表 session(v2.6.7 起只写前者,旧表留作回落)。
+            let table = ["session_v2", "session"].first { table in
+                (try? db.tableExists(table)) == true
+            }
+            guard let table else { return [] }
+            let names = Set(((try? db.columns(in: table)) ?? []).map(\.name))
+            guard names.contains("id"), names.contains("directory") else { return [] }
+            let selectList = Self.openCodeSessionColumns
+                .map { names.contains($0) ? $0 : "NULL AS \($0)" }
+                .joined(separator: ", ")
+            let placeholders = Array(repeating: "?", count: directories.count).joined(separator: ",")
+            let rows = try Row.fetchAll(
+                db,
+                sql: "SELECT \(selectList) FROM \(table) WHERE directory IN (\(placeholders))",
+                arguments: StatementArguments(directories)
+            )
+            // 顶层、子会话、已归档的原样带回——筛不筛是内核(OpenCodeSessionAssembler)的事。
+            return rows.compactMap { row in
+                OpenCodeSessionRecord(columns: OpenCodeSessionColumns(
+                    id: row["id"] as String?,
+                    parentID: row["parent_id"] as String?,
+                    directory: row["directory"] as String?,
+                    title: row["title"] as String?,
+                    agent: row["agent"] as String?,
+                    model: row["model"] as String?,
+                    createdMs: row["time_created"] as Int64?,
+                    updatedMs: row["time_updated"] as Int64?,
+                    archivedMs: row["time_archived"] as Int64?,
+                    inputTokens: row["tokens_input"] as Int64?,
+                    outputTokens: row["tokens_output"] as Int64?,
+                    reasoningTokens: row["tokens_reasoning"] as Int64?,
+                    cacheReadTokens: row["tokens_cache_read"] as Int64?,
+                    cacheWriteTokens: row["tokens_cache_write"] as Int64?
+                ))
+            }
+        }) ?? []
+    }
+
+    /// 配置清单:项目级(路径推导在内核 `OpenCodeConfig`)在前、全局在后,只留存在的。
+    /// 全局按 XDG 默认位置取;`XDG_CONFIG_HOME` 另设的不追——那要读别的进程的环境。
+    func opencodeConfigCandidates(cwd: String) -> [OpenCodeConfigFileRef] {
+        let global = OpenCodeConfig.fileNames.map { opencodeConfigDirectory.appending(path: $0).path }
+        return (OpenCodeConfig.candidatePaths(cwd: cwd) + global).compactMap { path in
+            Self.modificationDate(atPath: path).map { OpenCodeConfigFileRef(path: path, modifiedAt: $0) }
+        }
+    }
+
+    func opencodeConfigFile(atPath path: String) -> Data? {
         FileManager.default.contents(atPath: path)
     }
 
