@@ -8,7 +8,7 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-human(实现完成于分支 `feat/agent-lineage-badge`,待合 develop;目验归用户。立票即分诊:2026-12-26 用户在三个方案里拍「只标下钻进程行」。
+**Status:** done(2026-12-26,develop@a4321a5;Release 已装机,目验归用户。立票即分诊:2026-12-26 用户在三个方案里拍「只标下钻进程行」。
 冗余搜查:`.scratch` 里「助手 / agent」与「徽标 / 父链 / 下钻」同时出现的票都在讲别的
 (用量页、菜单栏徽标滞回、launchd 归属、下钻骨架),无同题票;`.out-of-scope/` 两条均无关。
 分类 enhancement。)
@@ -118,3 +118,7 @@ project-visibility/02),没有「谁拉起的」这一项;父链只在点开某�
     的断言;`rows(for:)` 每次渲染现算的开销经组内记忆化摊薄,判断可接受。
   最终门禁:`sh scripts/check.sh` 退出码 0(耗时 149s;核心包 1215 + app 558 = 1773 例,
   0 失败;日志 `<worktree>/build/check.log`)。
+- 2026-12-26 合入 develop@a4321a5(合并后的代码树与过门禁的分支顶端一致)。合并后钩子仍未装
+  (见 agent-opencode/01 票面),按钩子内容手动补做:`sh scripts/gc-build.sh`(退出码 0)+
+  `sh scripts/build.sh`(退出码 0,Pulse 已从 /Applications 重新运行;特权助手代码指纹未变,
+  系统批准继续有效)。
