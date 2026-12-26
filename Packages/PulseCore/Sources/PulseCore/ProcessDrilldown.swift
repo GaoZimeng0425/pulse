@@ -170,7 +170,7 @@ public struct GroupAgentSummary: Equatable, Sendable {
         }
     }
 
-    /// 悬停说明:「Claude 拉起 4 个、ZCode 拉起 2 个,共 7 个进程」。
+    /// 悬停说明:「Claude Code 拉起 4 个、ZCode 拉起 2 个,共 7 个进程」。
     public var help: String {
         let parts = tallies.map { "\($0.agent) 拉起 \($0.processCount) 个" }
         return "\(parts.joined(separator: "、")),共 \(totalProcesses) 个进程"

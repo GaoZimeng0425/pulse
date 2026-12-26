@@ -280,7 +280,7 @@ struct HotProcessChip: View {
             expandedGroupIDs: [],
             agentSummary: { group in
                 group.category == .project
-                    ? GroupAgentSummary(counts: ["Claude": 67, "ZCode": 16], totalProcesses: 109)
+                    ? GroupAgentSummary(counts: ["Claude Code": 67, "ZCode": 16], totalProcesses: 109)
                     : nil
             },
             onToggle: { _ in }, onEndGroup: { _ in }

@@ -122,3 +122,10 @@ project-visibility/02),没有「谁拉起的」这一项;父链只在点开某�
   (见 agent-opencode/01 票面),按钩子内容手动补做:`sh scripts/gc-build.sh`(退出码 0)+
   `sh scripts/build.sh`(退出码 0,Pulse 已从 /Applications 重新运行;特权助手代码指纹未变,
   系统批准继续有效)。
+- 2026-12-26 目验反馈跟进(用户):项目行芯片上线后用户反馈「没显示 claude code 标识」「安装了吗?
+  还是没有啊」——其截图里芯片已在(`Vela [Claude · ZCode]`),没对上的是叫法:识别表写的是
+  `Claude`。改表:`claude*` → 「Claude Code」(与会话卡卡头同一个叫法;这台机器上只有命令行
+  claude,未装 Claude 桌面 App),`claude helper*`(桌面 App 的 Helper)仍归「Claude」;桌面 App
+  主进程与命令行同名,按进程名分不开。连带三处显示名一起变:能耗卡、进程行芯片、项目行芯片
+  (上文「表项不变」指上移时逐字未改,此后这一条是有意改动);断言同步,`AgentNameTableTests`
+  加 1 例。
