@@ -299,6 +299,12 @@ extension View {
     }
 }
 
+/// 名字后的灰色说明芯片的文案(agent-lineage-badge/02):`RankingListRow.nameChip`。
+struct RankingNameChip: Equatable {
+    let text: String
+    let help: String
+}
+
 /// 排行行:图标 + 名称(可挂徽章)/ 副文 | meter + 数值 | 行尾列(恒占位)。
 /// 只管排版;点击 / 悬停 / 右键等交互由调用方包在外面。
 struct RankingListRow<Badge: View, Trailing: View>: View {
@@ -318,6 +324,9 @@ struct RankingListRow<Badge: View, Trailing: View>: View {
     /// 数值列口径:组排行传 .standard(读数短,列窄);模块排行默认 .rate。
     var valueColumn = RankingValueColumn.rate
     var isCompact = false
+    /// 名字后的灰色说明芯片(agent-lineage-badge/02:项目行的「由哪个助手拉起」)。nil = 不画;
+    /// 只读的模块排行不传。
+    var nameChip: RankingNameChip?
     @ViewBuilder let badge: () -> Badge
     @ViewBuilder let trailing: () -> Trailing
 
@@ -341,11 +350,17 @@ struct RankingListRow<Badge: View, Trailing: View>: View {
         VStack(alignment: .leading, spacing: 1) {
             // 徽章靠名称区最右(贴 meter),不跟在名称尾巴后随名长漂移;名称吃剩余宽度、
             // 尾部省略(开头是项目 / App 名,最该留;2026-10-30 用户拍板)。
+            // 例外是 `nameChip`:它说的是「这一行是谁的」,要跟名字读成一句话,所以紧跟名字
+            // (agent-lineage-badge/02,用户 2026-12-26 看示意图拍板);名字长时名字先省略,
+            // 芯片取理想宽度不被压缩。
             HStack(spacing: 4) {
                 Text(name)
                     .font(.system(size: RankingListMetrics.nameFontSize(compact: isCompact), weight: .medium))
                     .lineLimit(1)
                     .truncationMode(.tail)
+                if let nameChip {
+                    ChipView(text: nameChip.text, tint: Surface.inkTertiary, profile: .inline, help: nameChip.help)
+                }
                 Spacer(minLength: 0)
                 badge()
             }

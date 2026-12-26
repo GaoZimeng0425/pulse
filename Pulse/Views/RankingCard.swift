@@ -28,6 +28,9 @@ struct RankingCardView<Expanded: View>: View {
     /// 截断(ranking-limit/01):只列前 `RankingOverflow.limit` 名,末行按宿主行为处理溢出;
     /// nil = 不截(主窗口搜索命中、预览)。
     var overflow: RankingOverflow.Action?
+    /// 项目行名称后的助手芯片取数(agent-lineage-badge/02):非项目组、或没有助手拉起的
+    /// 进程时为 nil。缺省不出芯片(预览与不接数据的调用方)。
+    var agentSummary: (ProcessGroup) -> GroupAgentSummary? = { _ in nil }
     let onToggle: (GroupIdentity) -> Void
     let onEndGroup: (ProcessGroup) -> Void
     @ViewBuilder let expandedContent: (ProcessGroup) -> Expanded
@@ -56,6 +59,7 @@ struct RankingCardView<Expanded: View>: View {
                     ),
                     isExpanded: expandedGroupIDs.contains(group.id),
                     isCompact: density == .compact,
+                    agentSummary: agentSummary(group),
                     onToggle: { onToggle(group.id) },
                     onEndGroup: { onEndGroup(group) },
                     expandedContent: { expandedContent(group) }
@@ -100,6 +104,8 @@ struct RankingGroupCell<Expanded: View>: View {
     let meterFraction: Double
     let isExpanded: Bool
     let isCompact: Bool
+    /// 项目行的助手芯片数据(agent-lineage-badge/02);nil = 不出。
+    var agentSummary: GroupAgentSummary?
     let onToggle: () -> Void
     let onEndGroup: () -> Void
     @ViewBuilder let expandedContent: () -> Expanded
@@ -112,6 +118,7 @@ struct RankingGroupCell<Expanded: View>: View {
                 meterFraction: meterFraction,
                 isExpanded: isExpanded,
                 isCompact: isCompact,
+                agentSummary: agentSummary,
                 onToggle: onToggle,
                 onEndGroup: onEndGroup
             )
@@ -127,6 +134,8 @@ struct RankingGroupCell<Expanded: View>: View {
 /// 组 CPU% > 100%(StatusBadgeRules 同一阈值)时行尾 CPU 数值标红,名称后挂红色
 /// chip 写组内最忙进程名——一眼看出是谁在吃(2026-10-30 用户拍板 B;此前的
 /// "高负载"文字 chip 与数值圈红均已撤)。仅 CPU 口径(内存值不背 CPU 警示)。
+/// agent-lineage-badge/02:项目行的名字紧跟一枚灰色 inline 芯片,写拉起组内进程的
+/// AI 助手名——不用展开就看到谁在这个项目里干活;红色最忙进程芯片仍在名称区最右。
 /// 点击结束只是请求确认。
 struct RankingRowView: View {
     let group: ProcessGroup
@@ -134,6 +143,8 @@ struct RankingRowView: View {
     let meterFraction: Double
     let isExpanded: Bool
     let isCompact: Bool
+    /// 项目行的助手芯片数据(由调用方从最近一轮采样算好);nil = 不出。
+    var agentSummary: GroupAgentSummary?
     let onToggle: () -> Void
     let onEndGroup: () -> Void
 
@@ -153,7 +164,8 @@ struct RankingRowView: View {
                 alertsHighLoad: metric == .cpu
                     && StatusBadgeRules.groupBadge(cpuPercent: group.cpuPercent) != nil,
                 valueColumn: .standard,
-                isCompact: isCompact
+                isCompact: isCompact,
+                nameChip: agentSummary.map { RankingNameChip(text: $0.chipText, help: $0.help) }
             ) {
                 if let hotProcessName {
                     HotProcessChip(name: hotProcessName, compact: isCompact)
@@ -262,9 +274,16 @@ struct HotProcessChip: View {
         ),
     ]
     return VStack(spacing: 16) {
+        // 项目行名字后的灰色助手芯片(agent-lineage-badge/02):只有项目组出。
         RankingCardView(
             groups: groups, metric: .cpu, cpuLeader: 51.4, memoryLeaderBytes: 5_200_000_000,
-            expandedGroupIDs: [], onToggle: { _ in }, onEndGroup: { _ in }
+            expandedGroupIDs: [],
+            agentSummary: { group in
+                group.category == .project
+                    ? GroupAgentSummary(counts: ["Claude": 67, "ZCode": 16], totalProcesses: 109)
+                    : nil
+            },
+            onToggle: { _ in }, onEndGroup: { _ in }
         ) { _ in EmptyView() }
         RankingCardView(
             groups: groups, metric: .memory, cpuLeader: 51.4, memoryLeaderBytes: 5_200_000_000,

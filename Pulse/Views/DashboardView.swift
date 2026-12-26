@@ -151,7 +151,8 @@ struct DashboardView: View {
                 ),
                 onToggle: model.toggleExpansion(of:),
                 onEndGroup: model.requestEndGroup,
-                expandedContent: { AnyView(drilldown(for: $0)) }
+                expandedContent: { AnyView(drilldown(for: $0)) },
+                agentSummary: { group in monitor.drilldown?.agentSummary(for: group) }
             ),
             moduleOverflow: { policy.action(for: $0, model: model) },
             halfGap: 4
@@ -219,6 +220,7 @@ struct DashboardView: View {
             overflow: overflowPolicy.action(
                 for: MetricTabBlockBuilder.groupRankingID(for: tabSelection.current), model: model
             ),
+            agentSummary: { monitor.drilldown?.agentSummary(for: $0) },
             onToggle: model.toggleExpansion(of:),
             onEndGroup: model.requestEndGroup
         ) { group in
