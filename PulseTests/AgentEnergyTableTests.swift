@@ -2,9 +2,11 @@
 import PulseCore
 import XCTest
 
-/// AI 助手能耗聚合(p3-root-mcp/04):内置表识别与聚合口径(纯函数钉死)。
-/// 干扰项实案来自真机快照(2026-10-27):CursorUIViewService / UserEventAgent /
-/// ContextStoreAgent 是 Apple 系统进程,不许被前缀扫进助手。
+/// AI 助手能耗聚合(p3-root-mcp/04):聚合口径(纯函数钉死)。识别表本身的匹配规则
+/// 随表上移核心包,断言在 PulseCoreTests.AgentNameTableTests(agent-lineage-badge/01:
+/// 能耗卡与下钻进程行共用那一张表)。干扰项实案来自真机快照(2026-10-27):
+/// CursorUIViewService / UserEventAgent / ContextStoreAgent 是 Apple 系统进程,
+/// 不许被前缀扫进助手。
 final class AgentEnergyTableTests: XCTestCase {
     func testGroupAggregatesByAgentWithProcessCount() {
         let grouped = AgentEnergyTable.group([
@@ -21,17 +23,6 @@ final class AgentEnergyTableTests: XCTestCase {
         XCTAssertEqual(grouped[1].processCount, 1)
     }
 
-    func testCursorExactMatchGuardsAgainstSystemLookalikes() {
-        XCTAssertNil(AgentEnergyTable.agent(for: "CursorUIViewService")) // Apple 系统服务
-        XCTAssertEqual(AgentEnergyTable.agent(for: "Cursor"), "Cursor")
-        XCTAssertEqual(AgentEnergyTable.agent(for: "Cursor Helper (GPU)"), "Cursor")
-    }
-
-    func testRaycastBundleIdStyleNameMatches() {
-        XCTAssertEqual(AgentEnergyTable.agent(for: "Raycast"), "Raycast")
-        XCTAssertEqual(AgentEnergyTable.agent(for: "com.raycast.macos.Pasteboard"), "Raycast")
-    }
-
     func testNonAgentProcessesAreExcluded() {
         let grouped = AgentEnergyTable.group([
             (name: "kernel_task", impact: 13.04),
@@ -40,16 +31,5 @@ final class AgentEnergyTableTests: XCTestCase {
             (name: "ContextStoreAgent", impact: 4.0),
         ])
         XCTAssertTrue(grouped.isEmpty)
-    }
-
-    func testMatchingIsCaseInsensitive() {
-        XCTAssertEqual(AgentEnergyTable.agent(for: "OLLAMA"), "Ollama")
-        XCTAssertEqual(AgentEnergyTable.agent(for: "Claude Helper"), "Claude")
-    }
-
-    func testOpenCodeMatchesWithOrWithoutExeSuffix() {
-        // bun 安装布局下可执行名是 opencode.exe(agent-opencode/01 实测)。
-        XCTAssertEqual(AgentEnergyTable.agent(for: "opencode"), "OpenCode")
-        XCTAssertEqual(AgentEnergyTable.agent(for: "opencode.exe"), "OpenCode")
     }
 }
