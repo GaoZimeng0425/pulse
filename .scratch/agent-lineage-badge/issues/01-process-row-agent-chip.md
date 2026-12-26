@@ -106,3 +106,15 @@ project-visibility/02),没有「谁拉起的」这一项;父链只在点开某�
     「图标 + ZCode」再跟一枚 `[ZCode]`。
   门禁:`xcodegen generate` 后 `sh scripts/check.sh` 退出码 0(耗时 356s;核心包 1214 + app 558
   = 1772 例,0 失败;日志 `<worktree>/build/check.log`;期间机器 1 分钟负载一度 368)。
+- 2026-12-26 两轴审查(code-review,固定点 develop@bc7b5bb)。
+  - **Spec 轴**:无缺失、无范围蔓延;两处轻微——活链一处 MARK 注释没跟上「不在 bundle 祖先
+    处停」的更正(已修);省略规则按宿主**目录名**判是否同一助手,而徽标显示名实读
+    CFBundleName,两者不一致时可能漏抑制(核心包读不到 CFBundleName 的取舍,已注在代码里;
+    ZCode / Cursor 这类目录名与显示名仅大小写之差的不受影响,表内匹配不分大小写)。
+  - **Standards 轴**:无硬违规。判断题:与既有 `ParentChainQuery` 的两段上行循环形状相近,
+    结论是保持各自独立——终点规则(命中助手即止 vs 到 bundle 祖先)与逐点动作(查表 vs 收名)
+    都不同,参数化合并会把那处有意不同藏进开关;记忆化表改为只记还在快照里的 pid(已退出的
+    祖先单独来查恒为 nil,不替它记结论),并补一条「带记忆化逐 pid 查与各自单查结论相同」
+    的断言;`rows(for:)` 每次渲染现算的开销经组内记忆化摊薄,判断可接受。
+  最终门禁:`sh scripts/check.sh` 退出码 0(耗时 149s;核心包 1215 + app 558 = 1773 例,
+  0 失败;日志 `<worktree>/build/check.log`)。

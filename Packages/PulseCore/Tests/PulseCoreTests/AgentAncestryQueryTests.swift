@@ -144,9 +144,9 @@ final class AgentAncestryQueryTests: XCTestCase {
             launchd(),
             RawProcess(pid: 50, parentPID: 1, executablePath: "/opt/homebrew/bin/java", argv: ["java"]),
         ])
-        let lineage = lineage(after: [earlier, current])
+        let registry = lineage(after: [earlier, current])
 
-        XCTAssertEqual(agent(for: 50, snapshot: current, lineage: lineage), "ZCode")
+        XCTAssertEqual(agent(for: 50, snapshot: current, lineage: registry), "ZCode")
     }
 
     /// 登记链也断(父从未被登记也不在快照):不标,不臆造。
@@ -163,6 +163,39 @@ final class AgentAncestryQueryTests: XCTestCase {
             )),
         ])
         XCTAssertNil(agent(for: 50, snapshot: current, lineage: orphanRecord), "父 999 无记录")
+    }
+
+    // MARK: 记忆化
+
+    /// 带记忆化逐 pid 查,与各自单查结论相同(含走出生登记续链的、与无助手祖先的);
+    /// 已退出、只在登记表里的祖先单独来查仍是 nil,不被记忆表替它编出结论。
+    func testMemoizedBatchMatchesIndividualQueries() {
+        let java = RawProcess(
+            pid: 50, parentPID: 11, executablePath: "/opt/homebrew/bin/java", argv: ["java"]
+        )
+        let earlier = snapshot([launchd(), zcode(), node(), cargo(), rustc(), java])
+        // 现在 cargo(12)已死:rustc 与 java 都被重挂到 launchd,靠登记链经 12 回到 node。
+        let current = snapshot([
+            launchd(), zcode(), node(),
+            RawProcess(
+                pid: 100, parentPID: 1,
+                executablePath: "/Users/x/.rustup/toolchains/stable/bin/rustc", argv: ["rustc"]
+            ),
+            RawProcess(pid: 50, parentPID: 1, executablePath: "/opt/homebrew/bin/java", argv: ["java"]),
+            zsh(parentPID: 1),
+        ])
+        let registry = lineage(after: [earlier, current])
+        var memo: [pid_t: String?] = [:]
+
+        for pid in [100, 50, 30, 11, 50, 12, 30] as [pid_t] {
+            XCTAssertEqual(
+                AgentAncestryQuery.nearestAgentName(for: pid, in: current, lineage: registry, memo: &memo),
+                AgentAncestryQuery.nearestAgentName(for: pid, in: current, lineage: registry),
+                "pid \(pid)"
+            )
+        }
+        // 已退出的 cargo 被别人的链路过,但单独查它仍是 nil。
+        XCTAssertNil(AgentAncestryQuery.nearestAgentName(for: 12, in: current, lineage: registry, memo: &memo))
     }
 
     // MARK: 安全终止

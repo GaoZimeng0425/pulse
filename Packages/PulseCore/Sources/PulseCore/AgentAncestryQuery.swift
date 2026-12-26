@@ -27,7 +27,8 @@ public enum AgentAncestryQuery {
     }
 
     /// 带记忆化的版本:同一条链上的 pid 结论相同,调用方逐 pid 查(一个组里的进程多共享
-    /// 祖先)时不重复上行。`memo` 记下沿途查过的每个 pid。
+    /// 祖先)时不重复上行。`memo` 只记沿途**还在快照里**的 pid——只有它们自己来查才会
+    /// 走到这条链;已退出、仅存于出生登记的祖先单独来查是 nil,不替它记结论。
     public static func nearestAgentName(
         for pid: pid_t,
         in snapshot: ProcessSnapshot,
@@ -37,9 +38,11 @@ public enum AgentAncestryQuery {
         if let cached = memo[pid] {
             return cached
         }
+        let processesByPID = snapshot.processesByPID
+        guard processesByPID[pid] != nil else { return nil }
         var visitedPath: [pid_t] = []
-        let result = walk(from: pid, in: snapshot, lineage: lineage, visitedPath: &visitedPath)
-        for visitedPID in visitedPath {
+        let result = walk(from: pid, processesByPID: processesByPID, lineage: lineage, visitedPath: &visitedPath)
+        for visitedPID in visitedPath where processesByPID[visitedPID] != nil {
             memo[visitedPID] = result
         }
         return result
@@ -47,16 +50,15 @@ public enum AgentAncestryQuery {
 
     private static func walk(
         from pid: pid_t,
-        in snapshot: ProcessSnapshot,
+        processesByPID: [pid_t: RawProcess],
         lineage: LineageRegistry,
         visitedPath: inout [pid_t]
     ) -> String? {
-        let processesByPID = snapshot.processesByPID
         guard var current = processesByPID[pid] else { return nil }
         var visited = Set<pid_t>([pid])
         var liveChainBroken = false
 
-        // MARK: 活链:沿存活 ppid 向上,直到命中 / 不是助手的 bundle 祖先 / 链断 / 遇 launchd。
+        // MARK: 活链:沿存活 ppid 向上,直到命中 / 链断 / 遇 launchd。
 
         while !liveChainBroken {
             visitedPath.append(current.pid)
