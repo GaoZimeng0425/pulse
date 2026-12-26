@@ -19,8 +19,16 @@ final class AgentNameTableTests: XCTestCase {
 
     func testMatchingIsCaseInsensitive() {
         XCTAssertEqual(AgentNameTable.agent(for: "OLLAMA"), "Ollama")
-        XCTAssertEqual(AgentNameTable.agent(for: "Claude Helper"), "Claude")
         XCTAssertEqual(AgentNameTable.agent(for: "ZCode Helper (Renderer)"), "ZCode")
+    }
+
+    /// 命令行 claude 写全名「Claude Code」(与能耗卡、会话卡卡头同一个叫法);Claude 桌面 App
+    /// 的 Helper 仍归「Claude」。
+    func testCommandLineClaudeIsNamedInFull() {
+        XCTAssertEqual(AgentNameTable.agent(for: "claude"), "Claude Code")
+        XCTAssertEqual(AgentNameTable.agent(for: "CLAUDE"), "Claude Code")
+        XCTAssertEqual(AgentNameTable.agent(for: "Claude Helper"), "Claude")
+        XCTAssertEqual(AgentNameTable.agent(for: "Claude Helper (GPU)"), "Claude")
     }
 
     func testOpenCodeMatchesWithOrWithoutExeSuffix() {

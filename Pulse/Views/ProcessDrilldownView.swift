@@ -321,7 +321,7 @@ struct ProcessDetailView: View {
         )
         ProcessRowView(
             row: ProcessRowModel(
-                pid: 12, name: "esbuild", cpuPercent: 2, memoryBytes: 40_000_000, agentName: "Claude"
+                pid: 12, name: "esbuild", cpuPercent: 2, memoryBytes: 40_000_000, agentName: "Claude Code"
             ),
             isSelected: false,
             onToggle: {}

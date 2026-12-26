@@ -28,7 +28,11 @@ public enum AgentNameTable {
     public static let entries: [Entry] = [
         Entry(pattern: "zcode", match: .prefix, agent: "ZCode"),
         Entry(pattern: "zap-", match: .prefix, agent: "zap"),
-        Entry(pattern: "claude", match: .prefix, agent: "Claude"),
+        // 命令行 claude 写全名「Claude Code」(与会话卡的卡头同一个叫法)。Claude 桌面 App 的
+        // Helper 名字里带 Helper、条目排在前面先命中,仍归「Claude」;它的主进程与命令行同名,
+        // 按进程名分不开,落在后一条里。
+        Entry(pattern: "claude helper", match: .prefix, agent: "Claude"),
+        Entry(pattern: "claude", match: .prefix, agent: "Claude Code"),
         Entry(pattern: "ollama", match: .prefix, agent: "Ollama"),
         Entry(pattern: "cursor", match: .exact, agent: "Cursor"),
         Entry(pattern: "cursor helper", match: .prefix, agent: "Cursor"),

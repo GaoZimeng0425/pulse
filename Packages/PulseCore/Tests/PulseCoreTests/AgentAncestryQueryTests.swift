@@ -81,7 +81,7 @@ final class AgentAncestryQueryTests: XCTestCase {
     /// 助手进程自己名字命中:标自己(行上写明它就是哪个助手)。
     func testAgentProcessItselfIsLabelled() {
         let current = snapshot([launchd(), zcode(), claudeUnderZcode()])
-        XCTAssertEqual(agent(for: 20, snapshot: current), "Claude")
+        XCTAssertEqual(agent(for: 20, snapshot: current), "Claude Code")
     }
 
     /// 全树存活:rustc 一路向上到 bundle 祖先 Zcode 才命中。
@@ -92,11 +92,11 @@ final class AgentAncestryQueryTests: XCTestCase {
         XCTAssertEqual(agent(for: 11, snapshot: current), "ZCode")
     }
 
-    /// 助手套助手取近者:zsh ← claude ← zcode 标 Claude(claude 才是直接拉起它的)。
+    /// 助手套助手取近者:zsh ← claude ← zcode 标 Claude Code(claude 才是直接拉起它的)。
     func testNearestWinsWhenAgentsNest() {
         let current = snapshot([launchd(), zcode(), claudeUnderZcode(), zsh(parentPID: 20)])
-        XCTAssertEqual(agent(for: 30, snapshot: current), "Claude")
-        XCTAssertEqual(agent(for: 20, snapshot: current), "Claude")
+        XCTAssertEqual(agent(for: 30, snapshot: current), "Claude Code")
+        XCTAssertEqual(agent(for: 20, snapshot: current), "Claude Code")
     }
 
     /// 整棵树长在一个不是助手的 App 下(Terminal 之上是 launchd):不标。
@@ -121,8 +121,8 @@ final class AgentAncestryQueryTests: XCTestCase {
             argv: ["clang", "-c", "main.c"]
         )
         let current = snapshot([launchd(), zcode(), claudeUnderZcode(), xcodebuild, clang])
-        XCTAssertEqual(agent(for: 60, snapshot: current), "Claude")
-        XCTAssertEqual(agent(for: 61, snapshot: current), "Claude")
+        XCTAssertEqual(agent(for: 60, snapshot: current), "Claude Code")
+        XCTAssertEqual(agent(for: 61, snapshot: current), "Claude Code")
     }
 
     /// 出生即在 launchd 之下、自身不是助手:不标。

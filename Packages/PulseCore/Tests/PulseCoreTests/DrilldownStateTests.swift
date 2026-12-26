@@ -233,7 +233,7 @@ final class DrilldownStateTests: XCTestCase {
         XCTAssertEqual(rows[0].hostBundlePath, "/Applications/Zcode.app")
         XCTAssertNil(rows[0].agentName, "宿主徽标已经写了 ZCode")
         XCTAssertEqual(rows[1].hostBundlePath, "/Applications/Xcode.app")
-        XCTAssertEqual(rows[1].agentName, "Claude", "宿主是 Xcode、拉起它的是 Claude:两者说的是不同的事")
+        XCTAssertEqual(rows[1].agentName, "Claude Code", "宿主是 Xcode、拉起它的是 Claude Code:两者说的是不同的事")
     }
 
     /// 既有构造点(不传助手名)默认 nil。
@@ -287,10 +287,10 @@ final class DrilldownStateTests: XCTestCase {
 
         let summary = state.agentSummary(for: group)
 
-        XCTAssertEqual(summary?.tallies.map { "\($0.agent)=\($0.processCount)" }, ["Claude=4", "ZCode=2"])
+        XCTAssertEqual(summary?.tallies.map { "\($0.agent)=\($0.processCount)" }, ["Claude Code=4", "ZCode=2"])
         XCTAssertEqual(summary?.totalProcesses, 7)
-        XCTAssertEqual(summary?.chipText, "Claude · ZCode")
-        XCTAssertEqual(summary?.help, "Claude 拉起 4 个、ZCode 拉起 2 个,共 7 个进程")
+        XCTAssertEqual(summary?.chipText, "Claude Code · ZCode")
+        XCTAssertEqual(summary?.help, "Claude Code 拉起 4 个、ZCode 拉起 2 个,共 7 个进程")
         XCTAssertNil(state.rows(for: group).first { $0.pid == 21 }?.agentName, "行上那枚仍按宿主徽标省略")
     }
 
@@ -304,8 +304,8 @@ final class DrilldownStateTests: XCTestCase {
 
         let summary = state.agentSummary(for: group)
 
-        XCTAssertEqual(summary?.chipText, "Claude")
-        XCTAssertEqual(summary?.help, "Claude 拉起 2 个,共 3 个进程")
+        XCTAssertEqual(summary?.chipText, "Claude Code")
+        XCTAssertEqual(summary?.help, "Claude Code 拉起 2 个,共 3 个进程")
     }
 
     /// 三个及以上助手只写前两个加「等」;同数按名字升序。
@@ -321,8 +321,11 @@ final class DrilldownStateTests: XCTestCase {
 
         let summary = state.agentSummary(for: group)
 
-        XCTAssertEqual(summary?.tallies.map { "\($0.agent)=\($0.processCount)" }, ["Claude=4", "Codex=1", "ZCode=1"])
-        XCTAssertEqual(summary?.chipText, "Claude · Codex 等")
+        XCTAssertEqual(
+            summary?.tallies.map { "\($0.agent)=\($0.processCount)" },
+            ["Claude Code=4", "Codex=1", "ZCode=1"]
+        )
+        XCTAssertEqual(summary?.chipText, "Claude Code · Codex 等")
     }
 
     /// 只标项目组:助手 App 组、孤儿组、系统组不标——聚合组里「某个进程是某助手拉起的」
