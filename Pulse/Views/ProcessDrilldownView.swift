@@ -39,6 +39,9 @@ struct ProcessDrilldownView: View {
 /// (CPU 指标强调色,榜首归一);弹窗下钻行保持紧凑(缺省 nil 不画条)。
 /// project-visibility/02:可执行来自 .app 容器的行带宿主 App 徽标
 /// (图标 `{layout.row-host-icon}` 14 + 名),项目组里能看出"是哪个应用在干活"。
+/// agent-lineage-badge/01:沿父链找得到 AI 助手祖先的行,宿主徽标之后带一枚灰色
+/// inline 芯片写助手名——项目组里能看出"是谁拉起的"。主窗口进程表与弹窗下钻
+/// 是本组件,两处同款。
 struct ProcessRowView: View {
     let row: ProcessRowModel
     let isSelected: Bool
@@ -58,6 +61,9 @@ struct ProcessRowView: View {
                         .foregroundStyle(.secondary)
                     if let hostBundlePath = row.hostBundlePath {
                         hostBadge(hostBundlePath)
+                    }
+                    if let agentName = row.agentName {
+                        agentChip(agentName)
                     }
                     Spacer(minLength: 12)
                     Text(PulseFormat.cpuPercent(row.cpuPercent))
@@ -98,6 +104,17 @@ struct ProcessRowView: View {
                 .lineLimit(1)
         }
         .foregroundStyle(.secondary)
+    }
+
+    /// 「由哪个助手拉起」芯片(agent-lineage-badge/01):统一 ChipView 的 inline 形态、三级墨
+    /// ——客观事实用灰,不借语义色;只写助手名、不画图标省行宽(同组行最忙进程 chip)。
+    private func agentChip(_ agentName: String) -> some View {
+        ChipView(
+            text: agentName,
+            tint: Surface.inkTertiary,
+            profile: .inline,
+            help: "由 \(agentName) 拉起(沿父链找到的最近的助手进程)"
+        )
     }
 
     private func hostName(forBundle bundlePath: String) -> String {
@@ -286,9 +303,12 @@ struct ProcessDetailView: View {
 
 #Preview("进程行") {
     // 上两行 = 主窗口形态(带榜首归一 meter,90 为榜首);末行 = 弹窗下钻形态(无条)。
+    // 首末行带「由哪个助手拉起」芯片(agent-lineage-badge/01),中行不是助手拉起的、不带。
     VStack(spacing: 4) {
         ProcessRowView(
-            row: ProcessRowModel(pid: 100, name: "rustc", cpuPercent: 90, memoryBytes: 200_000_000),
+            row: ProcessRowModel(
+                pid: 100, name: "rustc", cpuPercent: 90, memoryBytes: 200_000_000, agentName: "ZCode"
+            ),
             isSelected: true,
             meterFraction: MeterNormalization.fraction(90, leader: 90),
             onToggle: {}
@@ -300,7 +320,9 @@ struct ProcessDetailView: View {
             onToggle: {}
         )
         ProcessRowView(
-            row: ProcessRowModel(pid: 12, name: "esbuild", cpuPercent: 2, memoryBytes: 40_000_000),
+            row: ProcessRowModel(
+                pid: 12, name: "esbuild", cpuPercent: 2, memoryBytes: 40_000_000, agentName: "Claude"
+            ),
             isSelected: false,
             onToggle: {}
         )

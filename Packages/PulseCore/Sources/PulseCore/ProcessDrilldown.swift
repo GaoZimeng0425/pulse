@@ -24,9 +24,19 @@ public struct DrilldownState: Equatable, Sendable {
     /// 宿主徽标(project-visibility/02):可执行命中 `.app` 容器判定(引擎公开口径,
     /// 判定只有这一份)的行携带宿主 bundle 路径——项目组里能看出"是哪个应用在干活";
     /// 组本身就是该宿主时省略(同组重复无信息量)。
+    /// 助手芯片(agent-lineage-badge/01):沿父链找得到 AI 助手祖先的行带助手名
+    /// (`AgentAncestryQuery`);组本身就是那个助手 App、或宿主徽标已经点了同一个
+    /// 助手时同样省略。只在展开的组上现算——同组进程多共享祖先,逐 pid 的结论记在
+    /// 本地表里,不重复上行。
     public func rows(for group: ProcessGroup) -> [ProcessRowModel] {
-        group.processes.map { process in
+        var agentMemo: [pid_t: String?] = [:]
+        let ownAgent = group.category == .app ? AgentNameTable.agent(for: group.name) : nil
+        return group.processes.map { process in
             let host = GroupingEngine.appContainerPrefix(process.executablePath)?.prefix
+            let shownHost = host != group.bundlePath ? host : nil
+            let agent = AgentAncestryQuery.nearestAgentName(
+                for: process.pid, in: snapshot, lineage: lineage, memo: &agentMemo
+            )
             return ProcessRowModel(
                 pid: process.pid,
                 name: PulseFormat.processName(
@@ -36,9 +46,19 @@ public struct DrilldownState: Equatable, Sendable {
                 ),
                 cpuPercent: cpuPercentByPID[process.pid] ?? 0,
                 memoryBytes: process.physicalFootprintBytes,
-                hostBundlePath: host != group.bundlePath ? host : nil
+                hostBundlePath: shownHost,
+                // 宿主徽标已经点了同一个助手(项目组里的 Zcode Helper 行)时不叠第二枚。
+                agentName: agent != ownAgent && agent != shownHost.flatMap(hostDirectoryAgent) ? agent : nil
             )
         }
+    }
+
+    /// 宿主目录名(去 .app)对应的助手名:视图的宿主徽标写的就是这个名字(CFBundleName
+    /// 读不到时回落目录名,与 App 组命名同口径);核心包读不到 CFBundleName,按目录名判。
+    private func hostDirectoryAgent(_ bundlePath: String) -> String? {
+        let directoryName = String(bundlePath.split(separator: "/").last ?? Substring(bundlePath))
+        let name = directoryName.hasSuffix(".app") ? String(directoryName.dropLast(4)) : directoryName
+        return AgentNameTable.agent(for: name)
     }
 
     /// 进程详情(点进程行后的展开块):原始记录 + 父链面包屑。
@@ -60,7 +80,7 @@ public struct DrilldownState: Equatable, Sendable {
 
 // MARK: - 视图模型
 
-/// 进程行视图模型:名字 / pid / CPU% / 内存 + 可选宿主徽标——展开列表的行内要素。
+/// 进程行视图模型:名字 / pid / CPU% / 内存 + 可选宿主徽标 + 可选助手名——展开列表的行内要素。
 public struct ProcessRowModel: Equatable, Sendable, Identifiable {
     public let pid: pid_t
     public let name: String
@@ -71,6 +91,9 @@ public struct ProcessRowModel: Equatable, Sendable, Identifiable {
     /// 宿主 App 的 bundle 目录(project-visibility/02):可执行命中容器判定时非 nil,
     /// UI 画宿主小图标 + 名;组即该宿主时已由 rows(for:) 置 nil(同组重复无信息量)。
     public let hostBundlePath: String?
+    /// 拉起它的 AI 助手名(agent-lineage-badge/01):沿父链找得到助手祖先时非 nil,
+    /// UI 画一枚灰色芯片;组本身就是那个助手 App 时已由 rows(for:) 置 nil。
+    public let agentName: String?
 
     public var id: pid_t {
         pid
@@ -81,13 +104,15 @@ public struct ProcessRowModel: Equatable, Sendable, Identifiable {
         name: String,
         cpuPercent: Double,
         memoryBytes: UInt64,
-        hostBundlePath: String? = nil
+        hostBundlePath: String? = nil,
+        agentName: String? = nil
     ) {
         self.pid = pid
         self.name = name
         self.cpuPercent = cpuPercent
         self.memoryBytes = memoryBytes
         self.hostBundlePath = hostBundlePath
+        self.agentName = agentName
     }
 }
 

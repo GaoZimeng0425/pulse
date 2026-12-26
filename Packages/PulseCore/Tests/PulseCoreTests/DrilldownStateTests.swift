@@ -135,6 +135,112 @@ final class DrilldownStateTests: XCTestCase {
         XCTAssertNil(state.rows(for: appGroup)[0].hostBundlePath)
     }
 
+    /// 「由哪个助手拉起」芯片(agent-lineage-badge/01):沿父链能找到助手祖先的行带助手名,
+    /// 其余 nil;判定沿快照里的祖先走,祖先不必在组里。
+    func testRowsCarryLaunchingAgentAndLeaveOthersBlank() {
+        let processes = gateTree() + [
+            RawProcess(pid: 70, parentPID: 1, executablePath: "/bin/zsh", argv: ["zsh"]),
+        ]
+        let state = DrilldownState(
+            snapshot: ProcessSnapshot(takenAt: now, processes: processes),
+            lineage: LineageRegistry(),
+            processCPU: []
+        )
+        let group = ProcessGroup(
+            id: .project(root: "/Users/x/work/octok-client", worktreeName: "wt"),
+            name: "octok-client @ wt",
+            processes: [processes[2], processes[3], processes[1]],
+            cpuPercent: 0, memoryBytes: 0
+        )
+
+        let rows = state.rows(for: group)
+
+        XCTAssertEqual(rows.map(\.pid), [100, 70, 11])
+        let expected: [String?] = ["ZCode", nil, "ZCode"]
+        XCTAssertEqual(rows.map(\.agentName), expected)
+    }
+
+    /// 组本身就是那个助手 App 时省略(镜像宿主徽标):Zcode 组里每行都是「ZCode」,不重复;
+    /// 别的 App 组、孤儿组里的助手后代照标。
+    func testRowsOmitAgentWhenTheGroupItselfIsThatAgentApp() {
+        let processes = [
+            RawProcess(pid: 10, parentPID: 1, executablePath: "/Applications/Zcode.app/Contents/MacOS/Zcode"),
+            RawProcess(
+                pid: 21, parentPID: 10,
+                executablePath: "/Applications/Zcode.app/Contents/MacOS/Zcode Helper", argv: ["Zcode Helper"]
+            ),
+            RawProcess(pid: 30, parentPID: 1, executablePath: "/bin/zsh", argv: ["zsh"]),
+        ]
+        // zsh(30) 由 Zcode 拉起:现父是 launchd,出生记录里父是 10。
+        let lineage = LineageRegistry(entries: [
+            30: LineageRegistry.Entry(
+                parentPID: 10, identity: ProcessIdentity(executablePath: "/bin/zsh", cwd: nil, argv: ["zsh"])
+            ),
+        ])
+        let state = DrilldownState(
+            snapshot: ProcessSnapshot(takenAt: now, processes: processes),
+            lineage: lineage,
+            processCPU: []
+        )
+
+        let zcodeGroup = ProcessGroup(
+            id: .app(bundlePath: "/Applications/Zcode.app"), name: "Zcode",
+            processes: [processes[0], processes[1]], cpuPercent: 0, memoryBytes: 0
+        )
+        XCTAssertEqual(state.rows(for: zcodeGroup).map(\.agentName), [nil, nil] as [String?])
+
+        let terminalGroup = ProcessGroup(
+            id: .app(bundlePath: "/System/Applications/Utilities/Terminal.app"), name: "Terminal",
+            processes: [processes[2]], cpuPercent: 0, memoryBytes: 0
+        )
+        XCTAssertEqual(state.rows(for: terminalGroup).map(\.agentName), ["ZCode"])
+
+        let orphanGroup = ProcessGroup(
+            id: .orphan, name: "孤儿进程", processes: [processes[2]], cpuPercent: 0, memoryBytes: 0
+        )
+        XCTAssertEqual(state.rows(for: orphanGroup).map(\.agentName), ["ZCode"])
+    }
+
+    /// 宿主徽标已经点了同一个助手名时不叠第二枚:项目组里的 Zcode Helper 行已有
+    /// 「ZCode」宿主徽标,不再出 [ZCode];宿主是别的 App(Xcode)而拉起它的是助手时两者都留。
+    func testRowsOmitAgentWhenHostBadgeAlreadyNamesIt() {
+        let processes = [
+            RawProcess(pid: 10, parentPID: 1, executablePath: "/Applications/Zcode.app/Contents/MacOS/Zcode"),
+            RawProcess(
+                pid: 21, parentPID: 10,
+                executablePath: "/Applications/Zcode.app/Contents/Frameworks/Zcode Helper.app/Contents/MacOS/Zcode Helper",
+                argv: ["Zcode Helper"]
+            ),
+            RawProcess(
+                pid: 60, parentPID: 20,
+                executablePath: "/Applications/Xcode.app/Contents/Developer/usr/bin/xcodebuild", argv: ["xcodebuild"]
+            ),
+            RawProcess(pid: 20, parentPID: 1, executablePath: "/Users/x/.local/bin/claude", argv: ["claude"]),
+        ]
+        let state = DrilldownState(
+            snapshot: ProcessSnapshot(takenAt: now, processes: processes),
+            lineage: LineageRegistry(),
+            processCPU: []
+        )
+        let group = ProcessGroup(
+            id: .project(root: "/Users/x/work/octok-client", worktreeName: nil),
+            name: "octok-client",
+            processes: [processes[1], processes[2]], cpuPercent: 0, memoryBytes: 0
+        )
+
+        let rows = state.rows(for: group)
+
+        XCTAssertEqual(rows[0].hostBundlePath, "/Applications/Zcode.app")
+        XCTAssertNil(rows[0].agentName, "宿主徽标已经写了 ZCode")
+        XCTAssertEqual(rows[1].hostBundlePath, "/Applications/Xcode.app")
+        XCTAssertEqual(rows[1].agentName, "Claude", "宿主是 Xcode、拉起它的是 Claude:两者说的是不同的事")
+    }
+
+    /// 既有构造点(不传助手名)默认 nil。
+    func testRowModelDefaultsToNoAgent() {
+        XCTAssertNil(ProcessRowModel(pid: 1, name: "zsh", cpuPercent: 0, memoryBytes: 0).agentName)
+    }
+
     // MARK: 进程详情
 
     private func gateTree() -> [RawProcess] {
