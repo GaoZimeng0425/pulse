@@ -241,6 +241,120 @@ final class DrilldownStateTests: XCTestCase {
         XCTAssertNil(ProcessRowModel(pid: 1, name: "zsh", cpuPercent: 0, memoryBytes: 0).agentName)
     }
 
+    // MARK: 项目行助手汇总(agent-lineage-badge/02)
+
+    /// 助手树:Zcode 拉 node ×2 与自己的 Helper;claude 拉 zsh ×3 与 swift-package;
+    /// 还有一个谁也不是拉起的 zsh。
+    private func agentTree() -> [RawProcess] {
+        [
+            RawProcess(pid: 1, parentPID: 0, executablePath: "/sbin/launchd"),
+            RawProcess(pid: 10, parentPID: 1, executablePath: "/Applications/Zcode.app/Contents/MacOS/Zcode"),
+            RawProcess(pid: 11, parentPID: 10, executablePath: "/usr/local/bin/node", argv: ["node"]),
+            RawProcess(pid: 12, parentPID: 10, executablePath: "/usr/local/bin/node", argv: ["node"]),
+            RawProcess(
+                pid: 21, parentPID: 10,
+                executablePath: "/Applications/Zcode.app/Contents/Frameworks/Zcode Helper.app/Contents/MacOS/Zcode Helper",
+                argv: ["Zcode Helper"]
+            ),
+            RawProcess(pid: 20, parentPID: 1, executablePath: "/Users/x/.local/bin/claude", argv: ["claude"]),
+            RawProcess(pid: 31, parentPID: 20, executablePath: "/bin/zsh"),
+            RawProcess(pid: 32, parentPID: 20, executablePath: "/bin/zsh"),
+            RawProcess(pid: 33, parentPID: 20, executablePath: "/usr/bin/swift-package"),
+            RawProcess(pid: 34, parentPID: 20, executablePath: "/bin/zsh"),
+            RawProcess(pid: 70, parentPID: 1, executablePath: "/bin/zsh"),
+        ]
+    }
+
+    private func projectGroup(_ processes: [RawProcess]) -> ProcessGroup {
+        ProcessGroup(
+            id: .project(root: "/Users/x/work/vela", worktreeName: nil),
+            name: "Vela", processes: processes, cpuPercent: 0, memoryBytes: 0
+        )
+    }
+
+    private func byPID(_ pids: [pid_t], in processes: [RawProcess]) -> [RawProcess] {
+        pids.compactMap { pid in processes.first { $0.pid == pid } }
+    }
+
+    /// 按助手计数,芯片写进程数降序的助手名;计数不看进程行那两条省略——被宿主徽标省掉的
+    /// Zcode Helper 在汇总里仍算 ZCode。
+    func testAgentSummaryCountsByAgentWithTheBusiestFirst() {
+        let tree = agentTree()
+        let state = DrilldownState(
+            snapshot: ProcessSnapshot(takenAt: now, processes: tree), lineage: LineageRegistry(), processCPU: []
+        )
+        let group = projectGroup(byPID([31, 32, 33, 34, 11, 21, 70], in: tree))
+
+        let summary = state.agentSummary(for: group)
+
+        XCTAssertEqual(summary?.tallies.map { "\($0.agent)=\($0.processCount)" }, ["Claude=4", "ZCode=2"])
+        XCTAssertEqual(summary?.totalProcesses, 7)
+        XCTAssertEqual(summary?.chipText, "Claude · ZCode")
+        XCTAssertEqual(summary?.help, "Claude 拉起 4 个、ZCode 拉起 2 个,共 7 个进程")
+        XCTAssertNil(state.rows(for: group).first { $0.pid == 21 }?.agentName, "行上那枚仍按宿主徽标省略")
+    }
+
+    /// 只有一个助手时芯片只写名字。
+    func testAgentSummaryNamesTheOnlyAgent() {
+        let tree = agentTree()
+        let state = DrilldownState(
+            snapshot: ProcessSnapshot(takenAt: now, processes: tree), lineage: LineageRegistry(), processCPU: []
+        )
+        let group = projectGroup(byPID([31, 32, 70], in: tree))
+
+        let summary = state.agentSummary(for: group)
+
+        XCTAssertEqual(summary?.chipText, "Claude")
+        XCTAssertEqual(summary?.help, "Claude 拉起 2 个,共 3 个进程")
+    }
+
+    /// 三个及以上助手只写前两个加「等」;同数按名字升序。
+    func testAgentSummaryAbbreviatesFromTheThirdAgent() {
+        let tree = agentTree() + [
+            RawProcess(pid: 40, parentPID: 1, executablePath: "/usr/local/bin/codex", argv: ["codex"]),
+            RawProcess(pid: 41, parentPID: 40, executablePath: "/bin/zsh"),
+        ]
+        let state = DrilldownState(
+            snapshot: ProcessSnapshot(takenAt: now, processes: tree), lineage: LineageRegistry(), processCPU: []
+        )
+        let group = projectGroup(byPID([31, 32, 33, 34, 11, 41], in: tree))
+
+        let summary = state.agentSummary(for: group)
+
+        XCTAssertEqual(summary?.tallies.map { "\($0.agent)=\($0.processCount)" }, ["Claude=4", "Codex=1", "ZCode=1"])
+        XCTAssertEqual(summary?.chipText, "Claude · Codex 等")
+    }
+
+    /// 只标项目组:助手 App 组、孤儿组、系统组不标——聚合组里「某个进程是某助手拉起的」
+    /// 不代表整组。项目组里没有助手拉起的进程也不标。
+    func testAgentSummaryOnlyForProjectGroupsWithAgentProcesses() {
+        let tree = agentTree()
+        let state = DrilldownState(
+            snapshot: ProcessSnapshot(takenAt: now, processes: tree), lineage: LineageRegistry(), processCPU: []
+        )
+        let zcodeGroup = ProcessGroup(
+            id: .app(bundlePath: "/Applications/Zcode.app"), name: "Zcode",
+            processes: byPID([10, 21], in: tree), cpuPercent: 0, memoryBytes: 0
+        )
+        XCTAssertNil(state.agentSummary(for: zcodeGroup))
+
+        let orphanGroup = ProcessGroup(
+            id: .orphan, name: "孤儿进程", processes: byPID([31], in: tree), cpuPercent: 0, memoryBytes: 0
+        )
+        XCTAssertNil(state.agentSummary(for: orphanGroup))
+
+        let systemGroup = ProcessGroup(
+            id: .system,
+            name: "系统",
+            processes: byPID([1], in: tree),
+            cpuPercent: 0,
+            memoryBytes: 0
+        )
+        XCTAssertNil(state.agentSummary(for: systemGroup))
+
+        XCTAssertNil(state.agentSummary(for: projectGroup(byPID([70], in: tree))))
+    }
+
     // MARK: 进程详情
 
     private func gateTree() -> [RawProcess] {

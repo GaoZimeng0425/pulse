@@ -24,6 +24,9 @@ struct GroupRankingRowsSpec {
     let onToggle: (GroupIdentity) -> Void
     let onEndGroup: (ProcessGroup) -> Void
     let expandedContent: (ProcessGroup) -> AnyView
+    /// 项目行名称后的助手芯片取数(agent-lineage-badge/02):宿主接到最近一轮采样的
+    /// `DrilldownState.agentSummary(for:)`;非项目组返回 nil。
+    let agentSummary: (ProcessGroup) -> GroupAgentSummary?
 }
 
 @MainActor
@@ -85,6 +88,7 @@ struct MetricTabNativeRows {
                 ),
                 isExpanded: isExpanded,
                 isCompact: isCompact,
+                agentSummary: spec.agentSummary(group),
                 onToggle: { spec.onToggle(group.id) },
                 onEndGroup: { spec.onEndGroup(group) },
                 expandedContent: { spec.expandedContent(group) }

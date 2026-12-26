@@ -296,7 +296,8 @@ struct MainWindowView: View {
                             .id(group.id)
                         }
                     })
-                }
+                },
+                agentSummary: { group in drilldown?.agentSummary(for: group) }
             ),
             moduleOverflow: { RankingOverflowPolicy.expandInPlace.action(for: $0, model: model) },
             halfGap: 8,

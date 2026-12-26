@@ -53,6 +53,23 @@ public struct DrilldownState: Equatable, Sendable {
         }
     }
 
+    /// 项目行名称后的助手芯片(agent-lineage-badge/02):组内进程按「沿父链找到的最近助手」
+    /// 计数。只对项目组算——孤儿 / 后台服务是跨来源的聚合,「其中某个进程是某助手拉起的」
+    /// 不代表整组;App 组本身就是那个 App。计数**不做** `rows(for:)` 的两条省略:汇总答的是
+    /// 「组里多少进程出自这个助手」,被宿主徽标省掉的 Zcode Helper 也算。
+    public func agentSummary(for group: ProcessGroup) -> GroupAgentSummary? {
+        guard group.category == .project else { return nil }
+        var agentMemo: [pid_t: String?] = [:]
+        var counts: [String: Int] = [:]
+        for process in group.processes {
+            guard let agent = AgentAncestryQuery.nearestAgentName(
+                for: process.pid, in: snapshot, lineage: lineage, memo: &agentMemo
+            ) else { continue }
+            counts[agent, default: 0] += 1
+        }
+        return GroupAgentSummary(counts: counts, totalProcesses: group.processes.count)
+    }
+
     /// 宿主目录名(去 .app)对应的助手名:视图的宿主徽标写的就是这个名字(CFBundleName
     /// 读不到时回落目录名,与 App 组命名同口径);核心包读不到 CFBundleName,按目录名判。
     private func hostDirectoryAgent(_ bundlePath: String) -> String? {
@@ -113,6 +130,50 @@ public struct ProcessRowModel: Equatable, Sendable, Identifiable {
         self.memoryBytes = memoryBytes
         self.hostBundlePath = hostBundlePath
         self.agentName = agentName
+    }
+}
+
+/// 项目组的助手汇总(agent-lineage-badge/02):组内进程按拉起它们的 AI 助手计数,
+/// 供项目行名称后的芯片与悬停说明取文案。
+public struct GroupAgentSummary: Equatable, Sendable {
+    public struct Tally: Equatable, Sendable {
+        public let agent: String
+        public let processCount: Int
+
+        public init(agent: String, processCount: Int) {
+            self.agent = agent
+            self.processCount = processCount
+        }
+    }
+
+    /// 按进程数降序、同数按名字升序。
+    public let tallies: [Tally]
+    /// 组内进程总数(含不是助手拉起的)。
+    public let totalProcesses: Int
+
+    /// `counts` 为空(组里没有助手拉起的进程)→ nil:没有芯片可画。
+    public init?(counts: [String: Int], totalProcesses: Int) {
+        self.totalProcesses = totalProcesses
+        tallies = counts
+            .map { Tally(agent: $0.key, processCount: $0.value) }
+            .sorted { $0.processCount != $1.processCount ? $0.processCount > $1.processCount : $0.agent < $1.agent }
+        guard !tallies.isEmpty else { return nil }
+    }
+
+    /// 芯片文案:一个助手写名字,两个用「·」连,三个及以上只写前两个加「等」——行宽有限,
+    /// 名单放悬停说明。
+    public var chipText: String {
+        switch tallies.count {
+        case 1: tallies[0].agent
+        case 2: "\(tallies[0].agent) · \(tallies[1].agent)"
+        default: "\(tallies[0].agent) · \(tallies[1].agent) 等"
+        }
+    }
+
+    /// 悬停说明:「Claude 拉起 4 个、ZCode 拉起 2 个,共 7 个进程」。
+    public var help: String {
+        let parts = tallies.map { "\($0.agent) 拉起 \($0.processCount) 个" }
+        return "\(parts.joined(separator: "、")),共 \(totalProcesses) 个进程"
     }
 }
 
