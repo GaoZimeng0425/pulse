@@ -842,7 +842,7 @@ public enum AppCacheCatalog {
             title: "CodexBar 用量历史",
             group: .appCache,
             tier: .checkFirst,
-            rationale: "CodexBar 根据 Claude 与 Codex 的会话日志算出来的用量合计;它能重算,但日志已经不在的那些天数会一直缺着。",
+            rationale: "CodexBar 根据 Claude Code 与 Codex 的会话日志算出来的用量合计;它能重算,但日志已经不在的那些天数会一直缺着。",
             source: JunkRuleTable.purgeAppExplanations,
             symbolName: "chart.bar"
         ),

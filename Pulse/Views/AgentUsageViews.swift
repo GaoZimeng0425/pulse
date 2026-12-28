@@ -6,7 +6,7 @@ import SwiftUI
 //
 // 页面规格。子页骨架:卡片平级、外面不套统一的大卡(还没有账本数据时整页换成一张
 // 空态卡)——
-// 1. 数字卡排(`AgentUsageStatCards`):今日消耗 / N 天合计 / 日均 / Claude 用量四张小卡;
+// 1. 数字卡排(`AgentUsageStatCards`):今日消耗 / N 天合计 / 日均 / Claude Code 用量四张小卡;
 //    主窗口一排四张,弹窗两列两行;
 // 2. 走势 | 日历:子页内容宽 ≥ `{layout.agent-chart-two-column-min-width}` 1512(窗宽 1560)
 //    时左右两列等高,否则上下一列(半宽的图太小);弹窗恒一列。走势卡头的
@@ -27,7 +27,7 @@ struct AgentUsagePaneView: View {
     var modelRows: [AgentModelUsageRow] = []
     /// 项目现存会话数(agent-tab/06,扫描现数)。
     var sessionCounts: [String: Int] = [:]
-    /// Claude 用量快照(数字卡排第 4 张;两窗全缺如实「—」)。
+    /// Claude Code 用量快照(数字卡排第 4 张;两窗全缺如实「—」)。
     var usage: ClaudeUsageSnapshot?
     /// 会话快照的项目在跑数(组装时传入)。
     var liveProjectCounts: [String: Int] = [:]
@@ -112,13 +112,13 @@ struct AgentUsagePaneView: View {
         if isScanning {
             CardEmptyState(
                 title: "正在扫描本地记录",
-                detail: "正在从 Claude 与 ZCode 的会话记录回填每日消耗"
+                detail: "正在从 Claude Code 与 ZCode 的会话记录回填每日消耗"
             )
             .cardShell(compact: isCompact)
         } else {
             CardEmptyState(
                 title: "还没有每日数据",
-                detail: "点「重新扫描」,从 Claude 与 ZCode 的本地记录回填历史"
+                detail: "点「重新扫描」,从 Claude Code 与 ZCode 的本地记录回填历史"
             )
             .cardShell(compact: isCompact)
         }
@@ -187,7 +187,7 @@ struct AgentUsagePaneView: View {
             .frame(maxHeight: fillsHeight ? .infinity : nil)
             .zIndex(1)
             HStack(spacing: 12) {
-                ForEach([("Claude", AgentUsageSource.claude), ("ZCode", .zcode)], id: \.0) { name, source in
+                ForEach([("Claude Code", AgentUsageSource.claude), ("ZCode", .zcode)], id: \.0) { name, source in
                     HStack(spacing: 4) {
                         AgentLegendSwatch(tint: AgentPartitionTint.source(source))
                         Text(name)
@@ -224,7 +224,7 @@ struct AgentUsagePaneView: View {
             )
             .frame(maxHeight: fillsHeight ? .infinity : nil)
             .zIndex(1)
-            chartFooter(leading: "Claude 与 ZCode 合计", trailing: heatPeakText(totals))
+            chartFooter(leading: "Claude Code 与 ZCode 合计", trailing: heatPeakText(totals))
         }
         .chartCardShell(compact: isCompact, fillsHeight: fillsHeight)
     }
@@ -254,7 +254,7 @@ struct AgentUsagePaneView: View {
         }
     }
 
-    /// 重新扫描:全量重扫 Claude 与 ZCode 的本地记录,补齐漏记的日子。样式走 DESIGN.md
+    /// 重新扫描:全量重扫 Claude Code 与 ZCode 的本地记录,补齐漏记的日子。样式走 DESIGN.md
     /// 「卡头玻璃按钮」(`HeaderGlassButtonStyle`);这里只定本页的状态——扫描中换成
     /// 转圈 + 「扫描中」并禁用,防重入。
     private var rescanButton: some View {
@@ -274,7 +274,7 @@ struct AgentUsagePaneView: View {
         }
         .buttonStyle(HeaderGlassButtonStyle(size: headerPillSize))
         .disabled(isScanning)
-        .help("全量重扫 Claude 与 ZCode 的本地记录,补齐漏记的日子")
+        .help("全量重扫 Claude Code 与 ZCode 的本地记录,补齐漏记的日子")
     }
 
     // MARK: 卡 3:项目榜单

@@ -4,7 +4,7 @@ import SwiftUI
 // MARK: - 消耗页数字卡排(agent-usage-redesign/05)
 
 //
-// 消耗页最上面一排四张平级小卡:今日消耗 / N 天合计 / 日均 / Claude 用量。主窗口一排
+// 消耗页最上面一排四张平级小卡:今日消耗 / N 天合计 / 日均 / Claude Code 用量。主窗口一排
 // 四张、弹窗两列两行;同一行等高(`EqualHeightRow`,卡底铺到行底)。
 // 每张卡:说明(11 secondary)→ 大数字(figure-card 24 / 弹窗 figure-overview-compact 22)
 // → 副行(10.5)。大数字恒为实际值、主色;今日环比拿全天等效量去比昨天
@@ -32,7 +32,7 @@ enum AgentUsageRange: Hashable {
 /// 数字卡排(骨架见文件头)。
 struct AgentUsageStatCards: View {
     let figures: AgentUsageFigures
-    /// Claude 用量快照(5 小时窗优先,缺失退本周;两窗全缺如实「—」)。
+    /// Claude Code 用量快照(5 小时窗优先,缺失退本周;两窗全缺如实「—」)。
     var usage: ClaudeUsageSnapshot?
     let range: AgentUsageRange
     let isCompact: Bool
@@ -84,7 +84,7 @@ struct AgentUsageStatCards: View {
     private var claudeCard: some View {
         let window = usage?.fiveHour ?? usage?.sevenDay
         return statCard(
-            "Claude 用量",
+            "Claude Code 用量",
             figure: window.map { ("\($0.usedPercentage)", "%") } ?? ("—", "")
         ) {
             subline(usageSubline)

@@ -396,7 +396,7 @@ struct AgentProjectDetail: View {
             compositionRow(
                 label: "来源",
                 entries: [
-                    (name: "Claude", share: project.claudeShare, tint: AgentPartitionTint.source(.claude)),
+                    (name: "Claude Code", share: project.claudeShare, tint: AgentPartitionTint.source(.claude)),
                     (name: "ZCode", share: 1 - project.claudeShare, tint: AgentPartitionTint.source(.zcode)),
                 ]
             )

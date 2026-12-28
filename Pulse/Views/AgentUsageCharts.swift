@@ -478,7 +478,7 @@ struct AgentHeatWall: View {
 
 // MARK: - 走势(官方 Swift Charts)
 
-/// 近 N 天按来源分两层的面积 + 两条线(ZCode 在下、Claude 在上),各取来源色——
+/// 近 N 天按来源分两层的面积 + 两条线(ZCode 在下、Claude Code 在上),各取来源色——
 /// 一层是「谁在用」,读得出此消彼长。高度由走势卡给(含日期轴带)。Charts 的轴标签
 /// 一旦占了绘图区以外的宽,悬停坐标就得减偏移,所以 x 轴隐藏、y 标签画进图内左上,
 /// 下接与热力墙同一条 `AgentChartAxis`。今天画实际值(不折算),悬停标题标「今天」。
@@ -617,7 +617,7 @@ struct AgentTrendChart: View {
                     x: .value("日期", point.date),
                     yStart: .value("Token", point.zcode),
                     yEnd: .value("Token", point.total),
-                    series: .value("来源", "Claude")
+                    series: .value("来源", "Claude Code")
                 )
                 .foregroundStyle(fill(claude))
                 .interpolationMethod(.monotone)
@@ -634,7 +634,7 @@ struct AgentTrendChart: View {
                 LineMark(
                     x: .value("日期", point.date),
                     y: .value("Token", point.total),
-                    series: .value("来源", "Claude")
+                    series: .value("来源", "Claude Code")
                 )
                 .foregroundStyle(claude)
                 .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
@@ -726,7 +726,7 @@ struct AgentTrendChart: View {
             swatch: nil,
             partitions: [
                 ChartTooltipPartition(
-                    name: "Claude", value: agentTokenText(point.sources.claude),
+                    name: "Claude Code", value: agentTokenText(point.sources.claude),
                     tint: AgentPartitionTint.source(.claude)
                 ),
                 ChartTooltipPartition(
