@@ -721,7 +721,7 @@ private func claudeSessionsForWorkspace(
         )
         guard sum.buckets.requestCount > 0 else { return nil }
         return AgentUsageInsightQuery.SessionUsage(
-            harness: "Claude",
+            harness: "Claude Code",
             sessionID: String(file.deletingPathExtension().lastPathComponent.prefix(8)),
             buckets: sum.buckets,
             lastActiveAt: max(modified, sum.latestAt ?? .distantPast)

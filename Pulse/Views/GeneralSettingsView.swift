@@ -111,7 +111,7 @@ struct GeneralSettingsView: View {
                     Button("复制配置路径") { copyMcpPath() }
                 }
                 Text(
-                    "AI 客户端(Claude / ZCode 等支持 MCP 的工具)指向 Pulse 内置服务后,可直接询问\"为什么 CPU 高\"、当前读数与 30 天内趋势;Pulse 不在运行也能回答(答案标注数据时间)。"
+                    "AI 客户端(Claude Code / ZCode 等支持 MCP 的工具)指向 Pulse 内置服务后,可直接询问\"为什么 CPU 高\"、当前读数与 30 天内趋势;Pulse 不在运行也能回答(答案标注数据时间)。"
                 )
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)

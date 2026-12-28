@@ -80,7 +80,7 @@ public enum AgentUsageInsightQuery {
 
     /// 一个会话的用量(任一 harness)。
     public struct SessionUsage: Equatable, Sendable {
-        /// "ZCode" / "Claude"。
+        /// "ZCode" / "Claude Code"。
         public let harness: String
         /// 显示短号(sess_ 去前缀 8 位 / 文件名 8 位)。
         public let sessionID: String
