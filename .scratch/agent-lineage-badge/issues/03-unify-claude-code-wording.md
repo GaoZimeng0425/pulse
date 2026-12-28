@@ -9,10 +9,10 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** claimed(2026-12-28,分支 `feat/agent-lineage-badge`。立票即分诊:2026-12-28 用户看完 02 的
-汇报后指示「统一 Claude Code」。冗余搜查:`.scratch` 里提到「Claude Code」的票都在讲别的(清理规则、
-缓存目录移植、会话卡、助手芯片),没有以叫法统一为题的票;`.out-of-scope/` 两条均无关。分类
-enhancement。)
+**Status:** done(2026-12-28,develop@08e7de3;Release 已由合并后钩子装机,agent 实机目验,用户目验归用户。
+立票即分诊:2026-12-28 用户看完 02 的汇报后指示「统一 Claude Code」。冗余搜查:`.scratch` 里提到
+「Claude Code」的票都在讲别的(清理规则、缓存目录移植、会话卡、助手芯片),没有以叫法统一为题的票;
+`.out-of-scope/` 两条均无关。分类 enhancement。)
 
 ## Agent Brief
 
@@ -67,3 +67,13 @@ enhancement。)
   门禁:`xcodegen generate` 后 `sh scripts/check.sh` 退出码 0(耗时 159s;lint + 自测 51 + 核心包 1220 +
   app 558 = 1778 例,0 失败;日志 `<worktree>/build/gate-170954.log`)。Mimosa 完整审计:0 findings
   (仅静态、调用图部分覆盖,不作安全结论)。
+- 2026-12-28 提交 d7b75dd 经 pre-commit 门禁(lint、增量构建、PulseCore 测试编译,11s);合入
+  develop@08e7de3(合并后的代码树与过门禁的分支顶端一致)。**合并后钩子第一次自动跑完**:回收(无可回收)
+  → Release 构建 → 签名 → 退出旧实例 → 装进 /Applications → 拉起新版,耗时 3m40s,没有再手动补做。
+  **实机目验**(agent,只截 Pulse 自己的窗口,看完即删;期间用户也在操作 Pulse,页面被切过一次):
+  消耗页数字卡标题「Claude Code 用量」一行放得下;走势图图例「Claude Code」「ZCode」;日历脚注
+  「Claude Code 与 ZCode 合计」;项目榜单展开 Vela 的明细里「来源」一行是「Claude Code 66%」「ZCode 34%」
+  (截图与无障碍文本一致);设置 → 通用 →「AI 助手查询(MCP)」说明写「AI 客户端(Claude Code / ZCode 等
+  支持 MCP 的工具)」。**没有亲眼看的**(只经编译与代码核对):走势图悬停浮层的分项名、消耗页两种
+  空态说明、「重新扫描」悬停说明、清理项「CodexBar 用量历史」的说明、AI 查询工具自查文本的会话行。
+  目验时我打开的设置窗口已关掉;主窗口停在智能体页、Vela 明细展开处。
