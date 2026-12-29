@@ -2,7 +2,8 @@
 
 ## 流程约定
 
-- 流程技能唯一出处 `.agents/skills/`(2026-11-26 用户拍板;`skills` CLI 的通用目录):`.zcode/skills/<名>` 是逐个指向它的软链,`.claude/skills` 整个目录软链到 `.agents/skills`。增删 / 升级技能只动 `.agents/skills/`(用 `skills` CLI 装会自动建 `.zcode` 链),不要在 `.zcode/skills` 或 `.claude/skills` 里另放实体副本。
+- 流程技能唯一出处 `.agents/skills/`(2026-11-26 用户拍板;`skills` CLI 的通用目录):`.zcode/skills/<名>` 是逐个指向它的软链,`.claude/skills` 整个目录软链到 `.agents/skills`。增删 / 升级技能只动 `.agents/skills/`(更新用 `bunx skills update -p --source mattpocock/skills`;新版 CLI 会删掉 `.zcode/skills` 里的软链,更新后跑 `git checkout -- .zcode/skills` 恢复),不要在 `.zcode/skills` 或 `.claude/skills` 里另放实体副本。
+- 主流程(matt 技能):`/grill-with-docs` 问透想法 → 一个会话做得完就直接 `/implement`;做不完先 `/to-spec` 写规格、`/to-tickets` 拆工单,再逐张 `/implement`(每张之间 `/clear`)或整份 `/implement-spec` 并行做 → `/code-review` → 同一会话里 `/retro` 收尾。疑难 bug 从 `/diagnosing-bugs` 开始;大到路都看不清的先 `/wayfinder`;写 PR 正文用 `/pr`;拿不准用哪个 `/ask-matt`。分支、测试与合入仍照本文件。
 - 议题 = `.scratch/<feature-slug>/` 下的本地 markdown(细则见 `docs/agents/issue-tracker.md`);triage 标签固定五个:needs-triage / needs-info / ready-for-agent / ready-for-human / wontfix(`docs/agents/triage-labels.md`);领域文档 = 根目录 `GLOSSARY.md` + `docs/adr/`(`docs/agents/domain.md`)。
 - 写 / 改任何 SwiftUI 视图前先读根目录 `DESIGN.md`(原则与组件规范)和所在页主视图文件开头的页面规格:数值不在令牌表里 = 先补表再写码;`DESIGN.md` 只收原则和组件规范,某一页怎么实现写在该页代码旁的注释里,不进 `DESIGN.md`(判定法与三个词的定义见 `docs/adr/0011`);规范与页面规格里已定的样式不得静默改,要改先问用户。
 
