@@ -12,7 +12,6 @@ PROJECT="Pulse.xcodeproj"
 SCHEME="Pulse"
 APP_NAME="Pulse"
 BUILD_DIR="build"
-INSTALL_PATH="/Applications/$APP_NAME.app"
 
 # ── 发布签名:Apple Development 证书(release-dev-signing,2026-11-22)──────
 # 历史两层,别混:
@@ -24,44 +23,12 @@ INSTALL_PATH="/Applications/$APP_NAME.app"
 #    即 Apple Development(Xcode 已登录的 Apple ID 免费签发,一年有效期)。
 # 注意:换签名身份 = 系统视 Pulse 为陌生 app,**一次性**重弹 TCC 授权框
 # (蓝牙/通知/音频捕获逐个允许),助手也要重新批准一次——记档的一次性成本。
-# 证书过期预警:探针顺带检查剩余有效期(<30 天响亮警告)。
-# 显式逃生口(临时 ad-hoc,助手将无法运行):PULSE_SIGNING_IDENTITY=-
-# 默认身份写证书编号(证书名里的一段)(2026-12-08 用户拍板):钥匙串里有多张 Apple Development 证书(其他项目
-# 在用,不删),泛名「Apple Development」让 codesign 报二义拒签。个人项目统一用 gmail 账号
-# 这张(团队 YHT8FN67G3,与 project.yml Debug 的 DEVELOPMENT_TEAM 同一身份);全名续签不变,
-# 不用指纹——指纹一年一换。
-SIGNING_IDENTITY="${PULSE_SIGNING_IDENTITY:-4PL2C7UG9F}"
-if [ "$SIGNING_IDENTITY" != "-" ]; then
-  probe=$(mktemp) && printf 'probe' > "$probe"
-  if ! codesign -f -s "$SIGNING_IDENTITY" "$probe" >/dev/null 2>&1; then
-    echo "✋ 签名身份 '$SIGNING_IDENTITY' 解析不到 — 拒绝静默回退 ad-hoc。"
-    echo "   铸造/刷新: xcodebuild -allowProvisioningUpdates 走 Xcode 已登录 Apple ID"
-    echo "   (AGENTS.md 构建节有完整口径;证书一年有效,过期即重铸)"
-    echo "   临时显式回退: PULSE_SIGNING_IDENTITY=- sh scripts/build.sh"
-    rm -f "$probe"
-    exit 1
-  fi
-  rm -f "$probe"
-  # 过期预警:查**所用这张**证书的剩余天数(<30 天警告)。按签名身份名查,
-  # 泛名会命中多张、openssl 只读第一张——可能报的是别人的证书。
-  expiry=$(security find-certificate -c "$SIGNING_IDENTITY" -p login.keychain-db 2>/dev/null \
-    | openssl x509 -noout -enddate 2>/dev/null | cut -d= -f2)
-  # openssl 的到期日是英文月份(「Nov 19 06:02:40 2027 GMT」):解析必须钉 C locale——
-  # 中文系统下 %b 只认「11月」,解析失败曾被当成 0(1970 年)算出「剩 -20783 天」。
-  # 读不出就如实说,不拿假数字报警。
-  if [ -n "$expiry" ]; then
-    end_epoch=$(LC_ALL=C date -j -u -f "%b %d %H:%M:%S %Y GMT" "$expiry" "+%s" 2>/dev/null || true)
-    if [ -n "$end_epoch" ]; then
-      days=$(( (end_epoch - $(date +%s)) / 86400 ))
-      if [ "$days" -lt 30 ]; then
-        echo "⚠️  Apple Development 证书仅剩 ${days} 天有效——过期后签名失效,需重铸(release-dev-signing 记档)"
-      fi
-    else
-      echo "⚠️  读不出 Apple Development 证书到期日(「${expiry}」),跳过有效期检查"
-    fi
-  fi
-fi
-echo "==> 签名身份: $SIGNING_IDENTITY"
+# 找证书、查有效期、签名都在 .kit/sign.sh(各 Mac 项目共用):按证书编号找出有效的那张,
+# 没有就停,不退回 ad-hoc。显式逃生口(临时 ad-hoc,助手将无法运行):PULSE_SIGNING_IDENTITY=-
+[ -z "${PULSE_SIGNING_IDENTITY:-}" ] || export KIT_SIGN_IDENTITY="$PULSE_SIGNING_IDENTITY"
+KIT="$(cd "$(dirname "$0")/.." && pwd)/.kit"
+sh "$KIT/sign.sh" check "$APP_NAME"
+SIGNING_IDENTITY=$(sh "$KIT/sign.sh" identity)
 
 cd "$(dirname "$0")/.."
 
@@ -107,9 +74,7 @@ swift build -c release --package-path Packages/PulseHelper -q
 mkdir -p "$APP_BUNDLE/Contents/Library/LaunchDaemons"
 NEW_HELPER="Packages/PulseHelper/.build/release/pulse-helper"
 INSTALLED_HELPER="$APP_BUNDLE/Contents/Library/LaunchDaemons/pulse-helper"
-if [ "$SIGNING_IDENTITY" != "-" ]; then
-  codesign --force --sign "$SIGNING_IDENTITY" "$NEW_HELPER"
-fi
+codesign --force --timestamp=none --sign "$SIGNING_IDENTITY" "$NEW_HELPER"
 cdhash() { codesign -dvvv "$1" 2>&1 | grep '^CDHash=' | awk -F= '/^CDHash=/{print $2}'; }
 if [ -f "$INSTALLED_HELPER" ] \
   && [ -n "$(cdhash "$NEW_HELPER")" ] \
@@ -126,27 +91,7 @@ cp "Packages/PulseHelper/com.gaozimeng.pulse.helper2.plist" "$APP_BUNDLE/Content
 cp "Packages/PulseHelper/com.gaozimeng.pulse.helper3.plist" "$APP_BUNDLE/Contents/Library/LaunchDaemons/"
 chmod 755 "$APP_BUNDLE/Contents/Library/LaunchDaemons/pulse-helper"
 
-if [ "$SIGNING_IDENTITY" != "-" ]; then
-  echo "==> 重签($SIGNING_IDENTITY)..."
-  codesign --force --deep --sign "$SIGNING_IDENTITY" "$APP_BUNDLE"
-  # 守护进程必须显式单独签:--deep(deprecated)不保证覆盖 LaunchDaemons 里的
-  # 独立可执行文件,swift build 产物的 ad-hoc 签名残留 → 与宿主身份不符 →
-  # macOS 26 Launch Constraint 直接拒 spawn(OS_REASON_CODESIGNING,
-  # 2026-11-22 定谳:BTM 批准一直为真,助手自发布脚本接管装机起从未跑起)。
-  codesign --force --sign "$SIGNING_IDENTITY" "$APP_BUNDLE/Contents/Library/LaunchDaemons/pulse-helper"
-fi
-
-echo "==> 优雅退出正在运行的 $APP_NAME..."
-# LSUIElement 应用按 bundle id 寻址更稳;quit 走 NSApp.terminate,
-# 会触发 LogService 的退出留痕。
-osascript -e 'tell application id "com.gaozimeng.pulse" to quit' 2>/dev/null || true
-sleep 1
-pkill -x "$APP_NAME" 2>/dev/null || true
-
-echo "==> 安装到 $INSTALL_PATH..."
-rm -rf "$INSTALL_PATH"
-cp -R "$APP_BUNDLE" "$INSTALL_PATH"
-
-echo "==> 拉起 $APP_NAME..."
-open "$INSTALL_PATH"
+# 由里到外签,每个程序(含 pulse-helper)单独签一次,最后签 app。先签 app 再补签 helper 会弄坏 app 的封条。
+# 签完换进 /Applications 并拉起;退出走 NSApp.terminate,会触发 LogService 的退出留痕。
+sh "$KIT/install-app.sh" "$APP_BUNDLE"
 echo "==> 完成,$APP_NAME 已从 /Applications 运行。"

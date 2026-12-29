@@ -15,6 +15,12 @@
 #      核心包有改动时补一遍测试编译。
 # 应急绕过:git commit --no-verify 或 PULSE_SKIP_BUILD=1(跳过本 hook 全部门禁)。
 
+# 密钥、证书文件、个人邮箱(各 Mac 项目共用,见 .kit/)。很快,跳过构建时也查。
+kit="$(git rev-parse --show-toplevel)/.kit"
+if [ -f "$kit/secrets.sh" ]; then
+  sh "$kit/secrets.sh" || exit 1
+fi
+
 if [ "${PULSE_SKIP_BUILD:-0}" = "1" ]; then
   exit 0
 fi
