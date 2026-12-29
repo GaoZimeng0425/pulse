@@ -17,11 +17,8 @@
 ## 代码工具选择
 
 - 判断类代码标准(防御纪律/并发/权限 TCC/测试/注释)见根目录 `CODING_STANDARDS.md`——`/code-review` Standards 轴强制执行;机械项归 lint/测试,不两处重复。
-- 影响面 / 调用链 / 改名迁移类问题 → ripwire;合并前的 diff 安全检查用 `ripwire-change-check`。
-- 结构化查找与机械批量改写 → ast-grep(走技能写 AST 规则;机械重构的子代理必须用它,不准正则替换)。
 - 找已知字符串 → grep 即可。
 - 脚本/python 批量改文件:每处替换先 assert 锚点再替换——pattern 与格式化后的实际代码失配会**静默跳过**(2026-10 真案:registry 漏登让容器功能上线即死一天,测试/编译/lint 全绿);零散几处改用 Edit 工具,失配会大声失败。
-- 给实施子代理的 prompt 带上对应默认:改名 / 改签名 / 迁移类型 → 先 ripwire 查影响面;多点同构修改 → ast-grep。
 
 ## 分支
 
