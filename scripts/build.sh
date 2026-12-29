@@ -27,7 +27,7 @@ BUILD_DIR="build"
 # 没有就停,不退回 ad-hoc。显式逃生口(临时 ad-hoc,助手将无法运行):PULSE_SIGNING_IDENTITY=-
 [ -z "${PULSE_SIGNING_IDENTITY:-}" ] || export KIT_SIGN_IDENTITY="$PULSE_SIGNING_IDENTITY"
 KIT="$(cd "$(dirname "$0")/.." && pwd)/.kit"
-sh "$KIT/sign.sh" check
+sh "$KIT/sign.sh" check "$APP_NAME"
 SIGNING_IDENTITY=$(sh "$KIT/sign.sh" identity)
 
 cd "$(dirname "$0")/.."
