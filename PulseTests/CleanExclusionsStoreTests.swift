@@ -9,17 +9,8 @@ import XCTest
 /// 键名字面量 "cleanerExcludedPaths" 是独立事实来源:键名即持久化契约,改动会 orphan 旧数据。
 @MainActor
 final class CleanExclusionsStoreTests: XCTestCase {
-    private func makeDefaults() -> UserDefaults {
-        let suiteName = "CleanExclusionsStoreTests-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suiteName)!
-        addTeardownBlock { [suiteName] in
-            UserDefaults().removePersistentDomain(forName: suiteName)
-        }
-        return defaults
-    }
-
     func testInitLoadsPersistedPathsNormalizedAndDeduped() {
-        let defaults = makeDefaults()
+        let defaults = makeIsolatedDefaults()
         defaults.set(
             ["/Users/x/.gradle/", "/Users/x/.gradle", "/Users/x/.gradle/caches"],
             forKey: "cleanerExcludedPaths"
@@ -29,11 +20,11 @@ final class CleanExclusionsStoreTests: XCTestCase {
     }
 
     func testInitWithoutPersistedValueStartsEmpty() {
-        XCTAssertTrue(CleanExclusionsStore(defaults: makeDefaults()).paths.isEmpty)
+        XCTAssertTrue(CleanExclusionsStore(defaults: makeIsolatedDefaults()).paths.isEmpty)
     }
 
     func testAddAndRemovePersistAcrossRestart() {
-        let defaults = makeDefaults()
+        let defaults = makeIsolatedDefaults()
         let store = CleanExclusionsStore(defaults: defaults)
         store.add("/Users/x/Library/Caches/JetBrains/")
         store.add("/Users/x/.npm")

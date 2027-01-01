@@ -9,17 +9,8 @@ import XCTest
 /// 键名字面量 "cleanerScanRoots" 是独立事实来源:键名即持久化契约,改动会 orphan 旧数据。
 @MainActor
 final class CleanScanRootsStoreTests: XCTestCase {
-    private func makeDefaults() -> UserDefaults {
-        let suiteName = "CleanScanRootsStoreTests-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suiteName)!
-        addTeardownBlock { [suiteName] in
-            UserDefaults().removePersistentDomain(forName: suiteName)
-        }
-        return defaults
-    }
-
     func testInitLoadsPersistedRootsNormalized() {
-        let defaults = makeDefaults()
+        let defaults = makeIsolatedDefaults()
         defaults.set(["/Users/x/Documents/Learn/macos/"], forKey: "cleanerScanRoots")
         XCTAssertEqual(
             CleanScanRootsStore(defaults: defaults).paths,
@@ -29,7 +20,7 @@ final class CleanScanRootsStoreTests: XCTestCase {
     }
 
     func testInitDropsRootVolumePath() {
-        let defaults = makeDefaults()
+        let defaults = makeIsolatedDefaults()
         defaults.set(["/", "/Users/x/code"], forKey: "cleanerScanRoots")
         XCTAssertEqual(
             CleanScanRootsStore(defaults: defaults).paths,
@@ -39,7 +30,7 @@ final class CleanScanRootsStoreTests: XCTestCase {
     }
 
     func testAddIsIdempotentAndPersistsAcrossRestart() {
-        let defaults = makeDefaults()
+        let defaults = makeIsolatedDefaults()
         let store = CleanScanRootsStore(defaults: defaults)
         store.add("/Users/x/Documents/Learn/macos")
         store.add("/Users/x/Documents/Learn/macos/")
@@ -52,7 +43,7 @@ final class CleanScanRootsStoreTests: XCTestCase {
     }
 
     func testRemoveUnknownPathIsNoop() {
-        let defaults = makeDefaults()
+        let defaults = makeIsolatedDefaults()
         let store = CleanScanRootsStore(defaults: defaults)
         store.add("/Users/x/code")
         store.remove("/Users/x/nope")

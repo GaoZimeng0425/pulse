@@ -7,20 +7,10 @@ import XCTest
 /// isAnyEnabled 的 0→1 迁移(授权时序锚点)。
 @MainActor
 final class AlertSettingsStoreTests: XCTestCase {
-    /// 每测独立的 UserDefaults suite;测试结束清理持久域,不留垃圾 plist。
-    private func makeDefaults() -> UserDefaults {
-        let suiteName = "AlertSettingsStoreTests-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suiteName)!
-        addTeardownBlock {
-            UserDefaults().removePersistentDomain(forName: suiteName)
-        }
-        return defaults
-    }
-
     // MARK: - 预设默认值
 
     func testDefaultsArePresetsAllDisabled() {
-        let store = AlertSettingsStore(defaults: makeDefaults())
+        let store = AlertSettingsStore(defaults: makeIsolatedDefaults())
         for kind in AlertKind.allCases {
             let config = store.config(for: kind)
             XCTAssertEqual(config.isEnabled, false, "\(kind) 默认关闭(首次开启才请求授权的前提)")
@@ -32,7 +22,7 @@ final class AlertSettingsStoreTests: XCTestCase {
     // MARK: - 改动即写即持久
 
     func testSetThresholdPersistsAndTakesEffectImmediately() {
-        let defaults = makeDefaults()
+        let defaults = makeIsolatedDefaults()
         let store = AlertSettingsStore(defaults: defaults)
 
         store.setThreshold(85, for: .systemLoad)
@@ -46,7 +36,7 @@ final class AlertSettingsStoreTests: XCTestCase {
     }
 
     func testSetEnabledPersistsAndDrivesAnyEnabled() {
-        let defaults = makeDefaults()
+        let defaults = makeIsolatedDefaults()
         let store = AlertSettingsStore(defaults: defaults)
 
         store.setEnabled(true, for: .diskAvailable)
@@ -63,7 +53,7 @@ final class AlertSettingsStoreTests: XCTestCase {
     // MARK: - 坏数据防御
 
     func testCorruptedPayloadFallsBackToPresets() {
-        let defaults = makeDefaults()
+        let defaults = makeIsolatedDefaults()
         defaults.set(Data("not json".utf8), forKey: AlertSettingsStore.storageKey)
         let store = AlertSettingsStore(defaults: defaults)
         XCTAssertEqual(store.config(for: .systemLoad).threshold, AlertKind.systemLoad.preset.threshold)
@@ -72,7 +62,7 @@ final class AlertSettingsStoreTests: XCTestCase {
     // MARK: - 投递出口配置(2026-11-03:单入口适配,出口分流)
 
     func testSystemDeliveryDefaultsToInverseOfToast() {
-        let defaults = makeDefaults()
+        let defaults = makeIsolatedDefaults()
         // toast 开(默认)且系统键未设 → 系统出口关(开卡不发横幅)。
         var store = AlertSettingsStore(defaults: defaults)
         XCTAssertTrue(store.toastDeliveryEnabled)
@@ -85,7 +75,7 @@ final class AlertSettingsStoreTests: XCTestCase {
     }
 
     func testSystemDeliveryExplicitKeyWinsAndPersists() {
-        let defaults = makeDefaults()
+        let defaults = makeIsolatedDefaults()
         defaults.set(false, forKey: AlertSettingsStore.systemDeliveryStorageKey)
         var store = AlertSettingsStore(defaults: defaults)
         XCTAssertFalse(store.systemDeliveryEnabled, "显式键优先于派生默认")
@@ -96,7 +86,7 @@ final class AlertSettingsStoreTests: XCTestCase {
     }
 
     func testUnknownKindsInPayloadAreIgnored() {
-        let defaults = makeDefaults()
+        let defaults = makeIsolatedDefaults()
         // 手写一份带未知 kind 的合法载荷:未知键忽略,已知键保留。
         let payload = """
         {"systemLoad":{"isEnabled":true,"threshold":60},"timeMachineFull":{"isEnabled":true,"threshold":1}}
@@ -110,7 +100,7 @@ final class AlertSettingsStoreTests: XCTestCase {
     /// 存量兼容(alert-spike-route/01):老配置(升级前落盘,无孤儿滞留键)解码后
     /// 该规则为关 + 预设阈值——rawValue 是持久化契约,新 case 天然回落预设。
     func testLegacyPayloadWithoutOrphanLingerFallsBackToPreset() {
-        let defaults = makeDefaults()
+        let defaults = makeIsolatedDefaults()
         // 升级前只有五条规则的载荷(含一条开着 + 一条改过阈值,验证存量不丢)。
         let payload = """
         {"systemLoad":{"isEnabled":true,"threshold":65},"diskAvailable":{"isEnabled":false,"threshold":10737418240}}
