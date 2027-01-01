@@ -57,15 +57,6 @@ final class AlertCenterToastTests: XCTestCase {
 
     private let t0 = Date(timeIntervalSince1970: 1_000_000)
 
-    private func makeDefaults() -> UserDefaults {
-        let suiteName = "AlertCenterToastTests-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suiteName)!
-        addTeardownBlock {
-            UserDefaults().removePersistentDomain(forName: suiteName)
-        }
-        return defaults
-    }
-
     /// 一轮带进程的主干上下文:进程表按原样归组(无项目根 → 孤儿组),
     /// 系统负载按参数——喂食与归因暂存同轮同源。
     private func round(load: Double, processes: [RawProcess]) -> RoundContext {
@@ -100,7 +91,7 @@ final class AlertCenterToastTests: XCTestCase {
         let toast = FakeToastSender()
         let clock = MutableClock(t0)
         let center = AlertCenter(
-            store: AlertSettingsStore(defaults: makeDefaults()),
+            store: AlertSettingsStore(defaults: makeIsolatedDefaults()),
             sender: InertAlertNotificationSender(),
             toastSender: toast,
             clock: { clock.now }
@@ -122,7 +113,7 @@ final class AlertCenterToastTests: XCTestCase {
     func testToastDisabledSkipsDelivery() async {
         let toast = FakeToastSender()
         let clock = MutableClock(t0)
-        let store = AlertSettingsStore(defaults: makeDefaults())
+        let store = AlertSettingsStore(defaults: makeIsolatedDefaults())
         let center = AlertCenter(
             store: store,
             sender: InertAlertNotificationSender(),
@@ -189,7 +180,7 @@ final class AlertCenterToastTests: XCTestCase {
         let system = RecordingSystemSender()
         let clock = MutableClock(t0)
         let center = AlertCenter(
-            store: AlertSettingsStore(defaults: makeDefaults()),
+            store: AlertSettingsStore(defaults: makeIsolatedDefaults()),
             sender: system,
             toastSender: toast,
             clock: { clock.now }
@@ -208,7 +199,7 @@ final class AlertCenterToastTests: XCTestCase {
         let system = RecordingSystemSender()
         system.authorizationDelayNanos = 80_000_000
         let clock = MutableClock(t0)
-        let defaults = makeDefaults()
+        let defaults = makeIsolatedDefaults()
         defaults.set(true, forKey: AlertSettingsStore.systemDeliveryStorageKey)
         let center = AlertCenter(
             store: AlertSettingsStore(defaults: defaults),
@@ -235,7 +226,7 @@ final class AlertCenterToastTests: XCTestCase {
         let toast = FakeToastSender()
         let system = RecordingSystemSender()
         let clock = MutableClock(t0)
-        let defaults = makeDefaults()
+        let defaults = makeIsolatedDefaults()
         defaults.set(false, forKey: AlertSettingsStore.toastDeliveryStorageKey)
         defaults.set(false, forKey: AlertSettingsStore.systemDeliveryStorageKey)
         let center = AlertCenter(
@@ -255,7 +246,7 @@ final class AlertCenterToastTests: XCTestCase {
     func testDevServerIdleFiresNoToast() async {
         let toast = FakeToastSender()
         let clock = MutableClock(t0)
-        let store = AlertSettingsStore(defaults: makeDefaults())
+        let store = AlertSettingsStore(defaults: makeIsolatedDefaults())
         let center = AlertCenter(
             store: store,
             sender: InertAlertNotificationSender(),
