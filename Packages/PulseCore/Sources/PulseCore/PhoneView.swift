@@ -5,8 +5,8 @@ import Foundation
 /// 副屏一次取到的全部读数。只增字段不升版本;改字段含义或删字段才升。
 public struct PhoneViewSnapshot: Codable, Equatable, Sendable {
     public static let currentProtocol = 1
-    /// 每张榜最多带几行:平板横屏也放不下更多。
-    public static let rowLimit = 12
+    /// 每张榜最多带几行:够平板横屏放满。
+    public static let rowLimit = 20
 
     public struct Group: Codable, Equatable, Sendable {
         public let name: String

@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  :root { color-scheme: dark; font-size: clamp(13px, 2.9vmin, 22px); }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { height: 100vh; overflow: hidden; background: #0b0d10; color: #e8eaed;
+         font-family: sans-serif; font-variant-numeric: tabular-nums;
+         display: flex; flex-direction: column; padding: .8rem 1rem; gap: .6rem; }
+  header { display: flex; justify-content: space-between; align-items: center; color: #8b929c; }
+  header button { background: none; border: 0; color: #e8eaed; font-size: 1rem; font-weight: 600; padding: .2rem 0; }
+  #state.bad { color: #fb923c; }
+  main { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: .8rem; }
+  main.stale { opacity: .4; }
+  section { display: flex; flex-direction: column; min-height: 0; background: #14171c;
+            border-radius: 1rem; padding: .8rem; }
+  h2 { font-size: .85rem; font-weight: 600; color: #8b929c; }
+  .big { font-size: 3rem; font-weight: 700; line-height: 1.15; }
+  .big small { font-size: 1rem; font-weight: 400; color: #8b929c; margin-left: .3rem; }
+  ul { flex: 1; min-height: 0; overflow: hidden; list-style: none; }
+  li { display: flex; justify-content: space-between; gap: .6rem; height: 2rem; align-items: center; }
+  li span:first-child { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width: 0; flex: 1; }
+  li.orphan { color: #fb923c; }
+  .dim { color: #8b929c; }
+  .waiting { color: #facc15; font-weight: 700; }
+  .busy { color: #4ade80; }
+  #hint { flex: 1; display: none; align-items: center; justify-content: center; text-align: center;
+          color: #8b929c; font-size: 1.1rem; line-height: 1.8; }
+</style>
+</head>
+<body>
+<header>
+  <button id="mac" onclick="Shell.menu()">Pulse 副屏</button>
+  <span id="state"></span>
+</header>
+<main>
+  <section><h2>CPU</h2><div class="big" id="cpu">—</div><ul id="cpuList"></ul></section>
+  <section><h2>内存</h2><div class="big" id="mem">—</div><ul id="memList"></ul></section>
+  <section><h2>Agent</h2><div class="big" id="tokens">—</div><ul id="agentList"></ul></section>
+</main>
+<div id="hint"></div>
+<script>
+'use strict';
+var panel = (function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var gb = function (bytes) { return (bytes / 1073741824).toFixed(1) + ' GB'; };
+  var count = function (n) {
+    if (n >= 1e8) return (n / 1e8).toFixed(1) + ' 亿';
+    if (n >= 1e4) return (n / 1e4).toFixed(1) + ' 万';
+    return String(n);
+  };
+  var stateNames = { waiting: '等你', busy: '在忙', idle: '空闲', running: '运行中', shell: 'Shell' };
+
+  // 进程名等来自对端,一律按纯文本写入。
+  function cell(text, className) {
+    var span = document.createElement('span');
+    span.textContent = text;
+    if (className) span.className = className;
+    return span;
+  }
+
+  // 只放得下几行就画几行。
+  function list(id, rows, draw) {
+    var ul = $(id);
+    ul.textContent = '';
+    var rowHeight = 2 * parseFloat(getComputedStyle(document.documentElement).fontSize);
+    rows.slice(0, Math.floor(ul.clientHeight / rowHeight)).forEach(function (row) {
+      var li = document.createElement('li');
+      draw(li, row);
+      ul.appendChild(li);
+    });
+  }
+
+  function big(id, value, unit) {
+    $(id).textContent = value;
+    if (unit) {
+      var small = document.createElement('small');
+      small.textContent = unit;
+      $(id).appendChild(small);
+    }
+  }
+
+  function draw(s) {
+    big('cpu', Math.round(s.cpuLoad) + '%');
+    list('cpuList', s.cpuGroups, function (li, g) {
+      if (g.isOrphan) li.className = 'orphan';
+      li.appendChild(cell(g.name));
+      li.appendChild(cell(Math.round(g.cpuPercent) + '%'));
+    });
+    if (s.memoryTotalBytes) big('mem', gb(s.memoryUsedBytes), '/ ' + gb(s.memoryTotalBytes));
+    else big('mem', '—');
+    list('memList', s.memoryGroups, function (li, g) {
+      if (g.isOrphan) li.className = 'orphan';
+      li.appendChild(cell(g.name));
+      li.appendChild(cell(gb(g.memoryBytes)));
+    });
+    if (s.todayTokens === undefined) big('tokens', '—');
+    else big('tokens', count(s.todayTokens), '今日 token');
+    var seen = {};
+    s.agents.forEach(function (a) { var k = a.tool + a.project; seen[k] = (seen[k] || 0) + 1; });
+    list('agentList', s.agents, function (li, a) {
+      var label = a.project;
+      if (seen[a.tool + a.project] > 1) {
+        label += ' · ' + (a.name || (a.ageSeconds !== undefined ? Math.round(a.ageSeconds / 60) + ' 分钟前启动' : a.tool));
+      }
+      li.appendChild(cell(label));
+      if (a.contextFraction !== undefined) li.appendChild(cell(Math.round(a.contextFraction * 100) + '%', 'dim'));
+      li.appendChild(cell(stateNames[a.state] || a.state, a.state));
+    });
+    if (!s.agents.length) {
+      list('agentList', [null], function (li) { li.appendChild(cell('没有在运行的会话', 'dim')); });
+    }
+  }
+
+  var last = null;
+
+  function update(view) {
+    last = view;
+    var hints = {
+      unpaired: '还没有配对。\n在 Mac 的 Pulse 设置「通用」里打开「副屏」,再点左上角扫码。',
+      upgrade: 'Mac 上的 Pulse 版本更新了,请升级副屏应用。'
+    };
+    var hint = hints[view.status] || (view.snapshot ? '' : {
+      connecting: '正在连接…',
+      offline: '连不上 Mac。',
+      unauthorized: '配对已失效,请重新扫码。'
+    }[view.status]);
+    $('mac').textContent = view.status === 'unpaired' ? '点这里扫码' : view.mac + (view.macCount > 1 ? ' ⌄' : '');
+    $('hint').textContent = hint || '';
+    $('hint').style.whiteSpace = 'pre-line';
+    $('hint').style.display = hint ? 'flex' : 'none';
+    document.querySelector('main').style.display = hint ? 'none' : 'grid';
+    var stale = view.status !== 'ok';
+    document.querySelector('main').className = stale ? 'stale' : '';
+    var time = view.snapshot ? new Date(view.snapshot.takenAt).toLocaleTimeString('zh-CN', { hour12: false }) : '';
+    var problem = { offline: '连不上', unauthorized: '配对已失效,请重新扫码', connecting: '连接中' }[view.status];
+    $('state').textContent = problem ? problem + (time ? ' · 数据停在 ' + time : '') : time;
+    $('state').className = stale ? 'bad' : '';
+    if (view.snapshot && !hint) draw(view.snapshot);
+  }
+
+  window.addEventListener('resize', function () { if (last) update(last); });
+  return { update: update };
+})();
+</script>
+</body>
+</html>

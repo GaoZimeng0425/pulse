@@ -30,6 +30,7 @@
 
 ## 构建与测试
 
+- 连接库 `remote-link` 是 submodule:新 worktree / 首次合到含它的提交后先 `git submodule update --init`,否则构建找不到包。安卓副屏在 `android/`(见其 README)。
 - 工程由 `project.yml` 生成:加 / 移文件后先 `xcodegen generate`,绝不手改 `project.pbxproj`。
 - 纯逻辑写进 `Packages/PulseCore`(只依赖 Foundation / GRDB,不碰 AppKit / SwiftUI / Darwin 采集调用);Live 适配器、`@Observable` 功能模块与 SwiftUI 留在 app target。测试跟着被测代码走:核心测试放包里(`swift test` 不起宿主),Live / SwiftUI 薄壳测试放 `PulseTests`。
 - 全量检查 `sh scripts/check.sh`(lint → 脚本自测 → 构建 → 测试);只跑测试 `sh scripts/test.sh [--only 套件]`;Release 安装 `sh scripts/build.sh`。

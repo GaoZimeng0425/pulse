@@ -1,6 +1,6 @@
 # 02: 安卓扫码后在桌上看到 CPU / 内存
 
-Status: ready-for-agent
+Status: ready-for-human(代码完成,待真机验收)
 Blocked by: 01
 
 **What to build:** 仓内 `android/` 薄壳 + 打包在 APK 里的网页。
@@ -9,3 +9,7 @@ Blocked by: 01
 - 构建与安装方式参照 RemoteSync 的 `android/`(命令行 gradle + adb),写进本目录 README;所有等待设上限。
 
 **验收:** 小米 Pad 9 Pro Max 与锤子手机上都能扫码看到数据,读数与 Mac 弹窗一致。版面交给用户看。
+
+## Comments
+
+**2027-01-02:** 单测与打包通过。实施时两台设备未连接,无模拟器:取数代码在电脑 JVM 上连真实 Mac 实例取到快照;页面用真实数据按 936×432 与 1363×909 渲染检查过。**未验:** 装机、相机扫码、常亮、全屏、原生菜单。
