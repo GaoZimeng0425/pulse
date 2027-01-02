@@ -10,6 +10,8 @@ import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
+import android.widget.EditText
+import android.widget.Toast
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -38,8 +40,31 @@ class MainActivity : ComponentActivity() {
 
     private val scan = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val code = result.data?.getStringExtra(ScanActivity.EXTRA_CODE) ?: return@registerForActivityResult
-        val outcome = PairingCode.decode(code) as? PairingCode.Outcome.Ok ?: return@registerForActivityResult
+        addPairing(code)
+    }
+
+    private fun addPairing(code: String): Boolean {
+        val outcome = PairingCode.decode(code.trim()) as? PairingCode.Outcome.Ok ?: return false
         change(pairings.add(outcome.pairing))
+        return true
+    }
+
+    /** 手边没有第二块屏幕可扫时,把配对码那段文字粘进来。 */
+    private fun showPaste() {
+        val input = EditText(this).apply {
+            hint = "粘贴配对码"
+            maxLines = 4
+        }
+        AlertDialog.Builder(this)
+            .setTitle("粘贴配对码")
+            .setView(input)
+            .setNegativeButton("取消", null)
+            .setPositiveButton("添加") { _, _ ->
+                if (!addPairing(input.text.toString())) {
+                    Toast.makeText(this, "这段文字不是配对码", Toast.LENGTH_LONG).show()
+                }
+            }
+            .show()
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -168,6 +193,7 @@ class MainActivity : ComponentActivity() {
         }
         val actions = buildList {
             add("扫码添加 Mac")
+            add("粘贴配对码")
             if (pairings.current != null) add("删除当前这台")
         }
         AlertDialog.Builder(this)
@@ -175,6 +201,7 @@ class MainActivity : ComponentActivity() {
                 when {
                     which < names.size -> change(pairings.select(which))
                     which == names.size -> scan.launch(Intent(this, ScanActivity::class.java))
+                    which == names.size + 1 -> showPaste()
                     else -> confirmRemoval()
                 }
             }
