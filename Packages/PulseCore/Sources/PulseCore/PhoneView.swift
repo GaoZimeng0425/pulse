@@ -51,6 +51,8 @@ public struct PhoneViewSnapshot: Codable, Equatable, Sendable {
     public let projects: [PhoneViewWork.Project]
     /// 特权助手没装或还没读到时缺省。
     public let energy: PhoneViewEnergy?
+    public let cards: [PhoneViewCard]
+    public let usage: PhoneViewUsage?
 
     public static func make(
         takenAt: Date,
@@ -65,7 +67,9 @@ public struct PhoneViewSnapshot: Codable, Equatable, Sendable {
         dailyTokens: [Int] = [],
         devServers: [DevServerStatus] = [],
         projectTokens: [String: Int] = [:],
-        energy: PhoneViewEnergy? = nil
+        energy: PhoneViewEnergy? = nil,
+        cards: [PhoneViewCard] = [],
+        usage: PhoneViewUsage? = nil
     ) -> PhoneViewSnapshot {
         func rows(_ ranked: [ProcessGroup]) -> [Group] {
             ranked.prefix(rowLimit).map {
@@ -96,7 +100,9 @@ public struct PhoneViewSnapshot: Codable, Equatable, Sendable {
             quota: PhoneViewWork.quota(agents.usage, now: takenAt),
             services: PhoneViewWork.services(devServers, groups: groups),
             projects: PhoneViewWork.projects(groups: groups, tokens: projectTokens),
-            energy: energy
+            energy: energy,
+            cards: cards,
+            usage: usage
         )
     }
 

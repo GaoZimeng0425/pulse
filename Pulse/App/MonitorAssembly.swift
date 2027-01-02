@@ -101,7 +101,8 @@ extension SystemMonitor {
         readAgents: @escaping () -> (AgentSnapshot, [AgentDailyUsageRow]),
         readVitals: @escaping () -> PhoneViewVitals,
         readWork: @escaping () -> ([DevServerStatus], [AgentProjectUsageRow]),
-        readEnergy: @escaping () -> PhoneViewEnergy?
+        readEnergy: @escaping () -> PhoneViewEnergy?,
+        readCards: @escaping () -> [PhoneViewCard]
     ) -> PhoneViewFeature {
         let snapshot = PhoneViewSnapshotBox(initialState: PhoneViewMailbox())
         let stored = UserDefaults.standard.string(forKey: PhoneViewFeature.instanceStorageKey)
@@ -125,7 +126,9 @@ extension SystemMonitor {
             readVitals: readVitals,
             readWork: readWork,
             readEnergy: readEnergy,
-            readIcon: PhoneViewIcon.png(bundlePath:)
+            readIcon: PhoneViewIcon.png(bundlePath:),
+            readCards: readCards,
+            readUsage: PhoneViewCards.usage(rows:)
         )
     }
 
@@ -161,6 +164,8 @@ extension SystemMonitor {
         let smc = SmcFeature(source: LiveSmcSource())
         // 功耗传感器有时只读到 GPU 一路,那一拍的合计近似 0:沿用上一次读到 CPU 的值。
         var lastTotalWatts: Double?
+        // 总览卡要整个 monitor 才拼得出,构造完再回填。
+        weak var assembled: SystemMonitor?
         let phoneView = makePhoneView(
             readAgents: { (agentSessions.snapshot, agentUsage.rows) },
             readVitals: {
@@ -189,10 +194,11 @@ extension SystemMonitor {
                         totalImpact: reading.totalImpact
                     )
                 }
-            }
+            },
+            readCards: { assembled.map(PhoneViewCards.overview(monitor:)) ?? [] }
         )
         agentSessions.externalDemand = { [weak phoneView] in phoneView?.hasViewer ?? false }
-        return SystemMonitor(
+        let monitor = SystemMonitor(
             sources: .live(heartbeatRelay: relay),
             projectRoots: projectRoots,
             features: MonitorFeatures(
@@ -235,5 +241,7 @@ extension SystemMonitor {
                 phoneView: phoneView
             )
         )
+        assembled = monitor
+        return monitor
     }
 }

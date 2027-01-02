@@ -41,6 +41,8 @@ final class PhoneViewFeature: MonitorFeature {
     @ObservationIgnored private let readWork: () -> ([DevServerStatus], [AgentProjectUsageRow])
     @ObservationIgnored private let readEnergy: () -> PhoneViewEnergy?
     @ObservationIgnored private let readIcon: (String) -> Data?
+    @ObservationIgnored private let readCards: () -> [PhoneViewCard]
+    @ObservationIgnored private let readUsage: ([AgentDailyUsageRow]) -> PhoneViewUsage?
     /// bundle 路径 → base64;每个应用只画一次。
     @ObservationIgnored private var iconCache: [String: String] = [:]
     @ObservationIgnored private var series = PhoneViewSeries()
@@ -58,7 +60,9 @@ final class PhoneViewFeature: MonitorFeature {
         readVitals: @escaping () -> PhoneViewVitals = { PhoneViewVitals() },
         readWork: @escaping () -> ([DevServerStatus], [AgentProjectUsageRow]) = { ([], []) },
         readEnergy: @escaping () -> PhoneViewEnergy? = { nil },
-        readIcon: @escaping (String) -> Data? = { _ in nil }
+        readIcon: @escaping (String) -> Data? = { _ in nil },
+        readCards: @escaping () -> [PhoneViewCard] = { [] },
+        readUsage: @escaping ([AgentDailyUsageRow]) -> PhoneViewUsage? = { _ in nil }
     ) {
         self.link = link
         self.snapshot = snapshot
@@ -69,6 +73,8 @@ final class PhoneViewFeature: MonitorFeature {
         self.readWork = readWork
         self.readEnergy = readEnergy
         self.readIcon = readIcon
+        self.readCards = readCards
+        self.readUsage = readUsage
         isEnabled = loadEnabled()
     }
 
@@ -137,7 +143,9 @@ final class PhoneViewFeature: MonitorFeature {
             ),
             devServers: devServers,
             projectTokens: PhoneViewWork.todayTokens(rows: projectRows.map { ($0.day, $0.project, $0.totalTokens) }),
-            energy: readEnergy()
+            energy: readEnergy(),
+            cards: readCards(),
+            usage: readUsage(usage)
         )
         do {
             let data = try next.encoded()
