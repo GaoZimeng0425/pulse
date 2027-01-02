@@ -52,6 +52,7 @@ class SnapshotClient(private val dialer: Dialer = Dialer()) {
     companion object {
         const val SNAPSHOT = "/v1/snapshot"
         const val ICONS = "/v1/icons"
+        const val DETAILS = "/v1/details"
 
         private const val TIMEOUT_MS = 4_000
         private const val MAX_BODY = 512 * 1024

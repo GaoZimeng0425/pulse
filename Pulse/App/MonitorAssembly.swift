@@ -102,7 +102,8 @@ extension SystemMonitor {
         readVitals: @escaping () -> PhoneViewVitals,
         readWork: @escaping () -> ([DevServerStatus], [AgentProjectUsageRow]),
         readEnergy: @escaping () -> PhoneViewEnergy?,
-        readCards: @escaping () -> [PhoneViewCard]
+        readCards: @escaping () -> [PhoneViewCard],
+        readDetails: @escaping () async -> PhoneViewDetails?
     ) -> PhoneViewFeature {
         let snapshot = PhoneViewSnapshotBox(initialState: PhoneViewMailbox())
         let stored = UserDefaults.standard.string(forKey: PhoneViewFeature.instanceStorageKey)
@@ -128,7 +129,8 @@ extension SystemMonitor {
             readEnergy: readEnergy,
             readIcon: PhoneViewIcon.png(bundlePath:),
             readCards: readCards,
-            readUsage: PhoneViewCards.usage(rows:)
+            readUsage: PhoneViewCards.usage(rows:),
+            readDetails: readDetails
         )
     }
 
@@ -195,7 +197,8 @@ extension SystemMonitor {
                     )
                 }
             },
-            readCards: { assembled.map(PhoneViewCards.overview(monitor:)) ?? [] }
+            readCards: { assembled.map(PhoneViewCards.overview(monitor:)) ?? [] },
+            readDetails: { await PhoneViewCards.details(usage: agentUsage, history: history) }
         )
         agentSessions.externalDemand = { [weak phoneView] in phoneView?.hasViewer ?? false }
         let monitor = SystemMonitor(

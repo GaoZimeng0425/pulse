@@ -40,6 +40,9 @@ class MainActivity : ComponentActivity() {
     private var view = JSONObject().put("status", "unpaired")
     private var polling: Job? = null
     private var icons = JSONObject()
+    private var details = JSONObject()
+    /** 下一次取历史等慢数据的时刻(elapsedRealtime) */
+    private var detailsDueAt = 0L
     /** 上一次取图标时榜上的组名;榜单没换就不再取。 */
     private var iconNames = emptySet<String>()
 
@@ -85,6 +88,7 @@ class MainActivity : ComponentActivity() {
                 pageReady = true
                 render()
                 showIcons()
+                showDetails()
             }
         }
         web.addJavascriptInterface(Shell(), "Shell")
@@ -125,6 +129,9 @@ class MainActivity : ComponentActivity() {
         icons = JSONObject()
         iconNames = emptySet()
         showIcons()
+        details = JSONObject()
+        detailsDueAt = 0L
+        showDetails()
         keepScreenOn(true)
         view = JSONObject().put("status", if (pairings.current == null) "unpaired" else "connecting")
         render()
@@ -154,6 +161,7 @@ class MainActivity : ComponentActivity() {
                 if (next != pairings) save(next)
                 view = JSONObject().put("status", "ok").put("snapshot", snapshot)
                 refreshIcons(next.current?.pairing ?: mac.pairing, snapshot)
+                refreshDetails(next.current?.pairing ?: mac.pairing)
             }
         } catch (error: DialException) {
             fail(if (error is DialException.Unauthorized) "unauthorized" else "offline")
@@ -182,6 +190,25 @@ class MainActivity : ComponentActivity() {
         } catch (error: JSONException) {
             Log.w(TAG, "图标认不出", error)
         }
+    }
+
+    /** 历史、日历、项目榜:一分钟一取;Mac 还没算好就下一轮再试 */
+    private suspend fun refreshDetails(pairing: Pairing) {
+        val now = SystemClock.elapsedRealtime()
+        if (now < detailsDueAt) return
+        try {
+            details = JSONObject(client.fetch(pairing, SnapshotClient.DETAILS).value)
+            detailsDueAt = now + DETAILS_INTERVAL_MS
+            showDetails()
+        } catch (error: DialException) {
+            Log.w(TAG, "历史数据没取到", error)
+        } catch (error: JSONException) {
+            Log.w(TAG, "历史数据认不出", error)
+        }
+    }
+
+    private fun showDetails() {
+        if (pageReady) web.evaluateJavascript("panel.setDetails($details)", null)
     }
 
     private fun showIcons() {
@@ -258,6 +285,7 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         const val TAG = "PulsePanel"
+        const val DETAILS_INTERVAL_MS = 60_000L
         const val KEY = "pairings"
         const val PROTOCOL = 1
         const val INTERVAL_MS = 5_000L

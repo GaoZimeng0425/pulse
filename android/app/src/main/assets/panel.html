@@ -49,6 +49,37 @@ html,body{height:100%;overflow:hidden;background:var(--window);color:var(--ink);
 .quota .meter{flex:1}
 .quota b{font-size:12px;color:var(--ink);font-weight:600;min-width:30px;text-align:right}
 .plot{flex:1;min-height:0}
+.rrow{display:grid;grid-template-columns:22px minmax(0,1fr) 25% auto;align-items:center;column-gap:10px;height:40px}
+.rrow.plain{grid-template-columns:minmax(0,1fr) 25% auto}
+.rrow .name{display:block;font-size:12px;white-space:nowrap}
+.rrow .detail{display:block;font-size:10.5px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+.rrow .who{min-width:0}
+.rrow .value{font-size:12px;min-width:52px;text-align:right}
+.rrow.orphan .name{color:#ff9f0a}
+.grid4{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px;margin-top:10px}
+.cpu{grid-template-columns:minmax(0,2fr) minmax(0,3fr)}
+.mem{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.4fr)}
+.donut{height:150px;flex:none}
+.part{display:flex;align-items:center;gap:6px;height:22px;font-size:12px;white-space:nowrap}
+.part i{width:7px;height:7px;border-radius:50%}
+.part span{flex:1;color:var(--ink2)}
+.usage{grid-template-columns:1fr 1fr;grid-template-rows:auto minmax(0,1fr)}
+.usage .year{grid-column:span 2}
+.calendar{height:124px}
+.history{grid-template-rows:minmax(0,1fr)}
+.pills{display:flex;gap:2px;background:var(--high);border-radius:9999px;padding:2px}
+.pills button{font:inherit;font-size:11px;border:0;background:none;color:var(--ink2);padding:4px 10px;border-radius:9999px}
+.pills button.on{background:#3987e540;color:var(--ink);font-weight:600}
+.toolbar{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
+.stats.wide{grid-template-columns:repeat(3,120px);margin:0 0 4px}
+.clock{grid-template-rows:minmax(0,1fr) auto;grid-template-columns:repeat(4,minmax(0,1fr))}
+.time{grid-column:span 4;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.time b{font-size:168px;font-weight:700;letter-spacing:-.04em;line-height:1}
+.time span{font-size:17px;color:var(--ink2)}
+#alert{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#1a1a1df2;text-align:center;padding:24px;z-index:9}
+#alert b{font-size:44px;color:#c98500}
+#alert span{font-size:20px;color:var(--ink)}
+#alert small{font-size:12px;color:var(--ink3)}
 .legend{display:flex;gap:14px;font-size:10.5px;color:var(--ink2)}
 .legend i{display:inline-block;width:7px;height:7px;border-radius:2px;margin-right:5px}
 .meter{height:4px;border-radius:9999px;background:var(--high);overflow:hidden}
@@ -68,7 +99,7 @@ footer{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;height
 footer button{font:inherit;background:none;border:0;color:var(--ink)}
 #mac{justify-self:start;font-size:12px;font-weight:600;padding:6px 0;max-width:100%;overflow:hidden;white-space:nowrap}
 nav{display:flex;gap:2px;background:var(--card);border-radius:9999px;padding:2px}
-nav button{display:flex;align-items:center;gap:4px;padding:5px 11px;border-radius:9999px;color:var(--ink2)!important;font-size:12px}
+nav button{display:flex;align-items:center;gap:4px;padding:5px 7px;white-space:nowrap;border-radius:9999px;color:var(--ink2)!important;font-size:12px}
 nav button.on{background:var(--tint-bg);color:var(--tint)!important;font-weight:600}
 #state{justify-self:end;font-size:17px;font-weight:600;color:var(--ink2);white-space:nowrap}
 #state.bad{color:var(--warn);font-size:12px}
@@ -78,10 +109,11 @@ nav button.on{background:var(--tint-bg);color:var(--tint)!important;font-weight:
 <body>
 <div id="root">
   <div id="pages">
-    <div class="page overview"></div><div class="page split"></div><div class="page split"></div>
-    <div class="page pair"></div><div class="page agents"></div><div class="page pair"></div>
+    <div class="page clock"></div><div class="page overview"></div><div class="page cpu"></div><div class="page mem"></div>
+    <div class="page pair"></div><div class="page agents"></div><div class="page usage"></div><div class="page history"></div><div class="page pair"></div>
   </div>
   <div id="hint"></div>
+  <div id="alert"></div>
   <footer><button id="mac" onclick="Shell.menu()">Pulse 副屏</button><nav id="tabs"></nav><span id="state"></span></footer>
 </div>
 <script src="vendor/echarts.min.js"></script>
@@ -92,6 +124,9 @@ var panel = (function () {
   var C = { cpu: '#3987e5', mem: '#9085e9', disk: '#c98500', net: '#199e70', bat: '#2fa83a', gpu: '#d55181', sen: '#e07b5f', proj: '#d95926' };
   var CATEGORY = { app: '#ac8e68', project: C.cpu, system: '#98989d', backgroundService: C.net, orphan: '#ff9f0a' };
   var PATHS = {
+    clock: 'M7 1.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 1 0 0-11M7 4v3l2 1.5',
+    chart: 'M2 12V7M7 12V2M12 12V5',
+    history: 'M2.5 7a4.5 4.5 0 1 0 1.4-3.3M2.5 2v2.5H5M7 4.5V7l1.8 1.2',
     overview: 'M2 2h3.5v3.5H2zM8.5 2H12v3.5H8.5zM2 8.5h3.5V12H2zM8.5 8.5H12V12H8.5z',
     cpu: 'M3.5 3.5h7v7h-7zM5.5 1.5v2M8.5 1.5v2M5.5 10.5v2M8.5 10.5v2M1.5 5.5h2M1.5 8.5h2M10.5 5.5h2M10.5 8.5h2',
     mem: 'M1.5 4h11v5h-11zM3.5 9v2M6 9v2M8.5 9v2M11 9v2',
@@ -103,12 +138,17 @@ var panel = (function () {
     gpu: 'M1.5 3.5h11v7h-11zM5 7a1.8 1.8 0 1 0 3.6 0A1.8 1.8 0 1 0 5 7',
     sen: 'M7 8V2.5M7 12a2 2 0 1 0 0-4 2 2 0 0 0 0 4'
   };
-  var TABS = [['总览', 'overview', C.cpu], ['CPU', 'cpu', C.cpu], ['内存', 'mem', C.mem], ['耗电', 'bat', C.bat], ['智能体', 'agent', C.mem], ['项目', 'proj', C.proj]];
+  var TABS = [['时钟', 'clock', C.cpu], ['总览', 'overview', C.cpu], ['CPU', 'cpu', C.cpu], ['内存', 'mem', C.mem], ['耗电', 'bat', C.bat],
+    ['智能体', 'agent', C.mem], ['用量', 'chart', C.mem], ['历史', 'history', C.net], ['项目', 'proj', C.proj]];
+  // 没人碰这么久开始自动翻页;翻页间隔。
+  var IDLE_MS = 180000, ROTATE_MS = 20000;
   var stateNames = { waiting: '等你', busy: '在忙', idle: '空闲', running: '运行中', shell: 'Shell' };
   var stateColors = { waiting: C.disk, busy: C.bat, running: C.bat };
   var logicalHeight = 432, scale = 1, icons = {}, last = null;
   // 图表节点跨轮次复用:整页重画时挪回新占位处,点开的读数浮层不会每 5 秒消失。
   var charts = {}, specs = {};
+  var details = null, pick = { metric: 'systemLoad', range: 'hour1' };
+  var touchedAt = Date.now(), rotatedAt = 0, dismissed = '', started = false;
 
   // 进程名、项目名来自对端,进 innerHTML 前一律转义。
   function esc(text) {
@@ -234,55 +274,210 @@ var panel = (function () {
       '<div class="strip" style="background:' + color + '17" data-chart="' + id + '"></div>');
   }
 
-  function overview(s) { return s.cards.map(metricCard).join(''); }
+  function overview(s) {
+    return s.cards.map(function (model) {
+      return metricCard({ key: model.key, title: model.title, caption: model.caption, value: model.value, unit: model.unit,
+        chip: model.chip, stats: model.stats.slice(0, 3), trend: model.trend, max: model.max });
+    }).join('');
+  }
 
-  function ranking(key, color, title, groups, value, text) {
+  // Mac 排行行:图标、名称加副标题、固定宽的进度条、数值。
+  function rank(leading, name, detail, fraction, color, value, extra) {
+    return '<div class="rrow' + (leading ? '' : ' plain') + (extra || '') + '">' + leading + '<div class="who"><span class="name">' + esc(name) +
+      '</span><span class="detail">' + esc(detail) + '</span></div>' + meter(fraction, color) + '<span class="value">' + esc(value) + '</span></div>';
+  }
+  function rows40(used) { return Math.max(1, Math.floor((logicalHeight - used) / 40)); }
+
+  function ranking(key, color, title, groups, value, text, detail) {
     var top = Math.max.apply(null, groups.map(value).concat([1]));
-    return card(head(key, color, title) + list(groups.slice(0, fits(126)).map(function (g) {
-      return row(icon(g.name, g.category), g.name, text(g), value(g) / top, color, g.isOrphan ? ' orphan' : '');
+    return card(head(key, color, title) + list(groups.slice(0, rows40(128)).map(function (g) {
+      return rank(icon(g.name, g.category), g.name, detail(g), value(g) / top, color, text(g), g.isOrphan ? ' orphan' : '');
     }), '还没有数据'));
   }
 
+  function size(bytes) { return bytes >= 1073741824 ? gb(bytes) + ' GB' : Math.round(bytes / 1048576) + ' MB'; }
+
+  function cardOf(s, key) {
+    return s.cards.filter(function (c) { return c.key === key; })[0] || { caption: '', value: '—', unit: '', stats: [], parts: [] };
+  }
+
+  function statBlock(stat) {
+    var dot = stat.dot ? '<i style="background:' + hex(stat.dot) + '"></i>' : '';
+    return '<div class="stat"><span class="label">' + dot + esc(stat.label) + '</span><b>' + esc(stat.value) + '</b></div>';
+  }
+
+  // 面积走势图:线 2px、线下 32% → 0、4 条参考线(DESIGN.md「走势图与条形图」)。
+  function area(color, values, labels, max, format) {
+    return {
+      animation: false,
+      grid: { left: 0, right: 14, top: 8, bottom: 0, containLabel: true },
+      xAxis: { type: 'category', boundaryGap: false, data: labels, axisLine: { show: false }, axisTick: { show: false },
+        axisLabel: { color: '#6e6e73', fontSize: 10.5, showMaxLabel: true, hideOverlap: true } },
+      yAxis: { type: 'value', min: 0, max: max || null, splitNumber: 3, splitLine: { lineStyle: { color: '#ffffff12' } },
+        axisLabel: { color: '#6e6e73', fontSize: 10.5, formatter: format } },
+      tooltip: tooltip(function (items) {
+        var item = items[0];
+        return item.name + ' · ' + (has(item.value) ? format(item.value) : '没有记录');
+      }),
+      series: [{ type: 'line', data: values, showSymbol: false, connectNulls: false, lineStyle: { width: 2, color: color }, itemStyle: { color: color },
+        areaStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: color + '52' }, { offset: 1, color: color + '00' }]) } }]
+    };
+  }
+
+  function clockText(ms, seconds) {
+    var options = { hour12: false, hour: '2-digit', minute: '2-digit' };
+    if (seconds) options.second = '2-digit';
+    return new Date(ms).toLocaleTimeString('zh-CN', options);
+  }
+
+  // 快照里的 10 分钟走势,横轴按距今时刻标。
+  function recent(s, values) {
+    return values.map(function (_, i) { return clockText(s.takenAt - (values.length - 1 - i) * 5000); });
+  }
+
+  function mainCard(s, key, color, title, values, max, format) {
+    var model = cardOf(s, key);
+    var chip = model.chip ? '<span class="status" style="color:' + hex(model.chip.color) + ';background:' + hex(model.chip.color) + '29">' +
+      esc(model.chip.title) + '</span>' : '';
+    specs['main-' + key] = { option: area(color, values, recent(s, values), max, format) };
+    return card(head(CARD[key][0], color, title, esc(model.caption)) +
+      '<div class="figures">' + figure(esc(model.value), esc(model.unit), true) + chip + '</div>' +
+      '<div class="grid4">' + model.stats.map(statBlock).join('') + '</div>' +
+      '<div class="plot" style="margin-top:10px" data-chart="main-' + key + '"></div>');
+  }
+
   function cpuPage(s) {
-    var v = s.vitals;
-    return card(head('cpu', C.cpu, 'CPU', '最近 10 分钟') + figure(round(s.cpuLoad), '%', true) +
-        '<div class="sub">' + [has(v.cpuTemperature) ? round(v.cpuTemperature) + ' °C' : '', has(v.totalWatts) ? v.totalWatts.toFixed(1) + ' W' : ''].filter(Boolean).join(' · ') + '</div>' +
-        trend(s.series.cpu, C.cpu, 100)) +
-      ranking('cpu', C.cpu, 'CPU 排行', s.cpuGroups, function (g) { return g.cpuPercent; }, function (g) { return Math.round(g.cpuPercent) + '%'; });
+    return mainCard(s, 'cpu', C.cpu, 'CPU', s.series.cpu, 100, function (v) { return Math.round(v) + '%'; }) +
+      ranking('cpu', C.cpu, 'CPU 排行', s.cpuGroups, function (g) { return g.cpuPercent; },
+        function (g) { return Math.round(g.cpuPercent) + '%'; },
+        function (g) { return g.processCount + ' 进程 · ' + size(g.memoryBytes); });
   }
 
   function memoryPage(s) {
-    return card(head('mem', C.mem, '内存', '最近 10 分钟') + figure(s.memoryTotalBytes ? gb(s.memoryUsedBytes) : '—', memoryTotal(s), true) +
-        '<div style="margin-top:6px">' + meter(memoryFraction(s), C.mem) + '</div>' + trend(s.series.memory, C.mem, s.memoryTotalBytes || 0)) +
-      ranking('mem', C.mem, '内存排行', s.memoryGroups, function (g) { return g.memoryBytes; }, function (g) { return gb(g.memoryBytes) + ' GB'; });
+    var model = cardOf(s, 'memory'), parts = model.parts || [];
+    if (parts.length) {
+      specs.composition = { option: {
+        animation: false,
+        tooltip: { confine: true, backgroundColor: '#27272b', borderWidth: 0, textStyle: { color: '#f2f2f4', fontSize: 11 },
+          formatter: function (item) { return item.name + ' · ' + size(item.value); } },
+        series: [{ type: 'pie', radius: ['68%', '92%'], label: { show: false }, emphasis: { scale: false },
+          itemStyle: { borderRadius: 3, borderColor: '#1f1f22', borderWidth: 2 },
+          data: parts.map(function (p) { return { name: p.label, value: p.bytes, itemStyle: { color: hex(p.color) } }; }) }]
+      } };
+    }
+    var legend = parts.map(function (p) {
+      return '<div class="part"><i style="background:' + hex(p.color) + '"></i><span>' + esc(p.label) + '</span><b>' + esc(p.text) + '</b></div>';
+    }).join('');
+    return mainCard(s, 'memory', C.mem, '内存', s.series.memory, s.memoryTotalBytes || 0, function (v) { return gb(v) + ' GB'; }) +
+      card(head('mem', C.mem, '内存构成') + '<div class="donut" data-chart="composition"></div><div style="margin-top:8px">' + legend + '</div>') +
+      ranking('mem', C.mem, '内存排行', s.memoryGroups, function (g) { return g.memoryBytes; },
+        function (g) { return size(g.memoryBytes); },
+        function (g) { return g.processCount + ' 进程 · CPU ' + Math.round(g.cpuPercent) + '%'; });
   }
 
-  function energyCard(s, title, rows, emptyText, detail) {
+  function energyCard(title, rows, emptyText, detail) {
     var top = Math.max.apply(null, rows.map(function (r) { return r.index; }).concat([1]));
-    return card(head('bat', C.bat, title, '能耗指数 · 60 秒一档') + list(rows.slice(0, fits(126)).map(function (r) {
+    return card(head('bat', C.bat, title, '60 秒一档') + list(rows.slice(0, rows40(128)).map(function (r) {
       var index = r.index >= 100 ? r.index.toFixed(0) : r.index.toFixed(1);
-      return row('', r.name, '<small>' + detail(r) + '指数 ' + index + '</small>' + esc(percent(r.share)), r.index / top, C.bat);
+      return rank('', r.name, detail(r) + '能耗指数 ' + index, r.index / top, C.bat, percent(r.share));
     }), emptyText));
   }
 
   function energyPage(s) {
     var empty = '特权助手还没有读数';
-    return energyCard(s, '耗电排行 · 全部应用', s.energy ? s.energy.apps : [], empty, function () { return ''; }) +
-      energyCard(s, '耗电排行 · AI 助手', s.energy ? s.energy.agents : [], s.energy ? '没有在跑的 AI 助手' : empty,
+    return energyCard('耗电排行 · 全部应用', s.energy ? s.energy.apps : [], empty, function () { return ''; }) +
+      energyCard('耗电排行 · AI 助手', s.energy ? s.energy.agents : [], s.energy ? '没有在跑的 AI 助手' : empty,
         function (r) { return r.processes + ' 个进程 · '; });
   }
 
-  function left(at, now) {
-    var minutes = Math.max(0, Math.round((at - now) / 60000));
-    if (minutes >= 2880) return Math.round(minutes / 1440) + ' 天后重置';
-    if (minutes >= 60) return Math.floor(minutes / 60) + ' 小时 ' + minutes % 60 + ' 分后重置';
-    return minutes + ' 分钟后重置';
+  function clockPage(s) {
+    var now = new Date(s.takenAt);
+    var busy = s.agents.filter(function (a) { return a.state === 'busy' || a.state === 'running'; }).length;
+    var tile = function (label, value, unit, note) {
+      return '<div class="card stat-card"><span class="label">' + label + '</span>' + figure(value, unit) + '<span class="tiny">' + esc(note) + '</span></div>';
+    };
+    var quotaValue = s.quota.fiveHour ? String(s.quota.fiveHour.usedPercentage) : '—';
+    return '<div class="card time"><b>' + clockText(s.takenAt) + '</b><span>' +
+      now.toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' }) + '</span></div>' +
+      tile('CPU', round(s.cpuLoad), '%', uptime(s.vitals)) +
+      tile('内存', s.memoryTotalBytes ? gb(s.memoryUsedBytes) : '—', 'GB', memoryTotal(s).replace('/', '共')) +
+      tile('在忙的会话', String(busy), '个', '共 ' + s.agents.length + ' 个') +
+      tile('5 小时额度', quotaValue, '%', s.quota.sevenDay ? '7 天已用 ' + s.quota.sevenDay.usedPercentage + '%' : '');
   }
-  function quota(name, window, now) {
-    var used = window ? window.usedPercentage : 0;
-    return '<div style="margin-top:8px"><div class="line"><span class="sub">' + name + ' · ' +
-      (window && window.resetsAt ? left(window.resetsAt, now) : '暂无读数') + '</span><span class="value">' + (window ? used + '%' : '—') +
-      '</span></div>' + meter(used / 100, used >= 80 ? '#ff453a' : C.sen) + '</div>';
+
+  function calendarOption(days, until) {
+    var byDay = days.map(function (d) { return [d.day, d.total]; });
+    var end = new Date(until), start = new Date(until - 364 * 86400000);
+    var iso = function (d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); };
+    var peak = Math.max.apply(null, days.map(function (d) { return d.total; }).concat([1]));
+    return {
+      animation: false,
+      tooltip: { confine: true, backgroundColor: '#27272b', borderWidth: 0, textStyle: { color: '#f2f2f4', fontSize: 11 },
+        formatter: function (item) { return item.value[0] + ' · ' + count(item.value[1]).join(''); } },
+      visualMap: { show: false, min: 0, max: peak, inRange: { color: ['#37354f', '#9085e9'] } },
+      calendar: { top: 20, left: 24, right: 4, cellSize: ['auto', 13], range: [iso(start), iso(end)],
+        splitLine: { show: false }, yearLabel: { show: false },
+        itemStyle: { color: '#27272b', borderColor: '#1f1f22', borderWidth: 2 },
+        dayLabel: { color: '#6e6e73', fontSize: 9, firstDay: 1, nameMap: ['日', '一', '', '三', '', '五', ''] },
+        monthLabel: { color: '#6e6e73', fontSize: 10, nameMap: 'ZH' } },
+      series: [{ type: 'heatmap', coordinateSystem: 'calendar', data: byDay }]
+    };
+  }
+
+  function projectCard(title, projects) {
+    var top = Math.max.apply(null, projects.map(function (p) { return p.total; }).concat([1]));
+    var rows = projects.slice(0, rows40(310)).map(function (p) {
+      var change = has(p.delta) ? (p.delta >= 0 ? '▲' : '▼') + Math.abs(Math.round(p.delta * 100)) + '% · ' : '';
+      return rank('', p.name, change + p.activeDays + ' 天活跃 · ' + p.models, p.total / top, C.mem, count(p.total).join(''));
+    });
+    return card(head('proj', C.mem, title) + list(rows, details ? '这段时间没有消耗' : '正在向 Mac 取…'));
+  }
+
+  function usagePage(s) {
+    if (details) specs.calendar = { option: calendarOption(details.calendar, s.takenAt) };
+    return '<div class="card year">' + head('chart', C.mem, '日历 · 近一年', 'Claude Code 与 ZCode 合计') +
+      (details ? '<div class="calendar" data-chart="calendar"></div>' : '<div class="calendar empty">正在向 Mac 取…</div>') + '</div>' +
+      projectCard('项目 · 近 7 天', details ? details.week : []) + projectCard('项目 · 近 30 天', details ? details.month : []);
+  }
+
+  var METRICS = [['systemLoad', '系统负载', C.cpu], ['memory', '内存', C.mem], ['network', '网络', C.net], ['disk', '磁盘', C.disk], ['temperature', '温度', C.sen]];
+  var RANGES = [['hour1', '近 1 小时'], ['day1', '24 小时'], ['days7', '7 天'], ['days30', '30 天']];
+
+  function metricText(metric, value) {
+    if (metric === 'memory') return gb(value) + ' GB';
+    if (metric === 'network' || metric === 'disk') return rate(value).join(' ');
+    if (metric === 'temperature') return Math.round(value) + '°C';
+    return Math.round(value) + '%';
+  }
+
+  function pills(kind, items) {
+    return '<span class="pills">' + items.map(function (item) {
+      return '<button class="' + (pick[kind] === item[0] ? 'on' : '') + '" onclick="panel.choose(\'' + kind + "','" + item[0] + '\')">' + item[1] + '</button>';
+    }).join('') + '</span>';
+  }
+
+  function historyPage() {
+    var curve = details && details.curves.filter(function (c) { return c.metric === pick.metric && c.range === pick.range; })[0];
+    var filled = curve ? curve.values.filter(has) : [];
+    var color = METRICS.filter(function (m) { return m[0] === pick.metric; })[0][2];
+    var body = '<div class="plot empty">' + (details ? '这段时间没有记录' : '正在向 Mac 取…') + '</div>';
+    var summary = '';
+    if (filled.length) {
+      var labels = curve.values.map(function (_, i) {
+        var at = new Date((curve.start + (i + 1) * curve.bucket) * 1000);
+        var day = (at.getMonth() + 1) + '-' + at.getDate();
+        if (pick.range === 'days30') return day;
+        return (pick.range === 'days7' ? day + ' ' : '') + clockText(at.getTime());
+      });
+      var format = function (v) { return metricText(pick.metric, v); };
+      specs.history = { option: area(color, curve.values, labels, pick.metric === 'systemLoad' ? 100 : 0, format) };
+      var average = filled.reduce(function (a, b) { return a + b; }, 0) / filled.length;
+      summary = '<div class="stats wide">' + statBlock({ label: '均值', value: format(average) }) +
+        statBlock({ label: '峰值', value: format(Math.max.apply(null, filled)) }) +
+        statBlock({ label: '有记录', value: Math.round(filled.length / curve.values.length * 100) + '%' }) + '</div>';
+      body = '<div class="plot" data-chart="history"></div>';
+    }
+    return card('<div class="toolbar">' + pills('metric', METRICS) + pills('range', RANGES) + '</div>' + summary + body);
   }
 
   function trendOption(days) {
@@ -366,21 +561,57 @@ var panel = (function () {
 
   function projectsPage(s) {
     var top = Math.max.apply(null, s.projects.map(function (p) { return p.tokens; }).concat([1]));
-    var projects = s.projects.slice(0, fits(126)).map(function (p) {
-      var load = p.memoryBytes ? '<small>CPU ' + Math.round(p.cpuPercent) + '% · ' + gb(p.memoryBytes) + ' GB</small>' : '';
-      return row(icon(p.name, 'project'), p.name, load + (p.tokens ? count(p.tokens).join(' ') : '—'), p.tokens / top, C.proj);
+    var projects = s.projects.slice(0, rows40(128)).map(function (p) {
+      var load = p.memoryBytes ? 'CPU ' + Math.round(p.cpuPercent) + '% · ' + size(p.memoryBytes) : '没有归到的进程';
+      return rank(icon(p.name, 'project'), p.name, load, p.tokens / top, C.proj, p.tokens ? count(p.tokens).join('') : '—');
     });
-    var services = s.services.slice(0, fits(126)).map(function (v) {
-      var idle = has(v.idleSeconds);
-      return row('', v.name + (v.project ? ' · ' + v.project : ''), '<small>' +
-        (idle ? '闲置 ' + Math.max(10, Math.round(v.idleSeconds / 60)) + ' 分钟' : '活跃') + ' · ' + Math.round(v.memoryBytes / 1048576) + ' MB</small>' +
-        esc(v.ports.map(function (p) { return ':' + p; }).join(' ')), 0, C.net);
+    var heaviest = Math.max.apply(null, s.services.map(function (v) { return v.memoryBytes; }).concat([1]));
+    var services = s.services.slice(0, rows40(128)).map(function (v) {
+      var idle = has(v.idleSeconds) ? '闲置 ' + Math.max(10, Math.round(v.idleSeconds / 60)) + ' 分钟' : '活跃';
+      return rank('', v.name, (v.project ? v.project + ' · ' : '') + idle + ' · ' + size(v.memoryBytes), v.memoryBytes / heaviest, C.net,
+        v.ports.map(function (p) { return ':' + p; }).join(' '));
     });
     return card(head('proj', C.proj, '项目', '今日 token') + list(projects, '今天还没有项目数据')) +
       card(head('net', C.net, '开发服务', s.services.length + ' 个') + list(services, '没有在跑的开发服务'));
   }
 
-  var PAGES = [overview, cpuPage, memoryPage, energyPage, agentsPage, projectsPage];
+  var PAGES = [clockPage, overview, cpuPage, memoryPage, energyPage, agentsPage, usagePage, historyPage, projectsPage];
+
+  function draw() {
+    var s = last.snapshot;
+    specs = {};
+    PAGES.forEach(function (page, i) { $('pages').children[i].innerHTML = page(s); });
+    mount();
+  }
+
+  function pageIndex() {
+    var pages = $('pages');
+    return pages.clientWidth ? Math.round(pages.scrollLeft / pages.clientWidth) : 0;
+  }
+  function go(index, behavior) {
+    $('pages').scrollTo({ left: index * $('pages').clientWidth, behavior: behavior || 'smooth' });
+  }
+
+  // 有会话在等人:整屏提醒,点一下收起;同一批不再弹。
+  function alertWaiting(s, live) {
+    var waiting = live ? s.agents.filter(function (a) { return a.state === 'waiting'; }) : [];
+    var key = waiting.map(function (a) { return a.tool + a.project + (a.name || ''); }).sort().join('|');
+    var show = key !== '' && key !== dismissed;
+    if (key === '') dismissed = '';
+    $('alert').style.display = show ? 'flex' : 'none';
+    $('alert').setAttribute('data-key', key);
+    $('alert').innerHTML = show ? '<b>有会话在等你</b>' + waiting.slice(0, 3).map(function (a) {
+      return '<span>' + esc(a.project + (a.name ? ' · ' + a.name : '')) + '</span>';
+    }).join('') + '<small>点一下收起</small>' : '';
+  }
+
+  function rotate() {
+    var now = Date.now();
+    if (!last || last.status !== 'ok' || $('alert').style.display === 'flex') return;
+    if (now - touchedAt < IDLE_MS || now - rotatedAt < ROTATE_MS) return;
+    rotatedAt = now;
+    go((pageIndex() + 1) % PAGES.length);
+  }
 
   // 占位换成复用的图表节点;节点进了文档、有了尺寸才能画。
   function mount() {
@@ -456,9 +687,10 @@ var panel = (function () {
     $('state').textContent = problem ? problem + (time ? ' · 停在 ' + time : '') : time;
     $('state').className = stale ? 'bad' : '';
     if (s && !hint) {
-      specs = {};
-      PAGES.forEach(function (draw, i) { $('pages').children[i].innerHTML = draw(s); });
-      mount();
+      draw();
+      alertWaiting(s, view.status === 'ok');
+      // 首次出数停在总览,时钟页在它左边。
+      if (!started) { started = true; go(1, 'instant'); }
     }
     highlight();
   }
@@ -466,15 +698,25 @@ var panel = (function () {
   TABS.forEach(function (tab, i) {
     var button = document.createElement('button');
     button.innerHTML = svg(PATHS[tab[1]]) + tab[0];
-    button.onclick = function () { $('pages').scrollTo({ left: i * $('pages').clientWidth, behavior: 'smooth' }); };
+    button.onclick = function () { go(i); };
     $('tabs').appendChild(button);
   });
   $('pages').addEventListener('scroll', highlight);
+  ['pointerdown', 'touchstart'].forEach(function (name) {
+    document.addEventListener(name, function () { touchedAt = Date.now(); }, { capture: true, passive: true });
+  });
+  $('alert').onclick = function () { dismissed = $('alert').getAttribute('data-key'); $('alert').style.display = 'none'; };
+  setInterval(rotate, 1000);
   window.addEventListener('resize', function () { dropCharts(); fit(); if (last) update(last); });
   fit();
   highlight();
   return {
     update: update,
+    setDetails: function (next) {
+      details = next && next.curves ? next : null;
+      if (last && last.snapshot && $('hint').style.display === 'none') draw();
+    },
+    choose: function (kind, value) { pick[kind] = value; draw(); },
     setIcons: function (next) { icons = next || {}; if (last) update(last); }
   };
 })();
