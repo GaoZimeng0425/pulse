@@ -7,7 +7,7 @@ import XCTest
 /// 走本机回环的真实监听:不该放进来的请求拿不到数据(phone-view/01)。
 final class PhoneViewListenerTests: XCTestCase {
     func testOnlyTheRightTokenReadsTheSnapshot() async throws {
-        let snapshot = PhoneViewSnapshotBox(initialState: Data(#"{"ok":1}"#.utf8))
+        let snapshot = PhoneViewSnapshotBox(initialState: PhoneViewMailbox(snapshot: Data(#"{"ok":1}"#.utf8)))
         let listener = try await PhoneViewListener.start(
             address: XCTUnwrap(NetAddress("127.0.0.1")),
             port: 0,

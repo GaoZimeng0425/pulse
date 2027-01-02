@@ -17,7 +17,8 @@ final class PhoneViewTests: XCTestCase {
             takenAt: Date(timeIntervalSince1970: 1.5),
             cpuLoad: 42,
             memory: nil,
-            groups: [group("a", cpu: 1, memory: 300), group("b", cpu: 9, memory: 100)]
+            groups: [group("a", cpu: 1, memory: 300), group("b", cpu: 9, memory: 100)],
+            agents: .empty, todayTokens: nil, instanceID: "mac-1"
         )
 
         XCTAssertEqual(snapshot.protocolVersion, 1)
@@ -30,7 +31,8 @@ final class PhoneViewTests: XCTestCase {
         let many = (0 ..< 20).map { group("g\($0)", cpu: Double($0), memory: 1) }
         let snapshot = PhoneViewSnapshot.make(
             takenAt: Date(), cpuLoad: 0, memory: nil,
-            groups: many + [group("lost", cpu: 99, memory: 1, orphan: true)]
+            groups: many + [group("lost", cpu: 99, memory: 1, orphan: true)],
+            agents: .empty, todayTokens: nil, instanceID: "mac-1"
         )
 
         XCTAssertEqual(snapshot.cpuGroups.count, PhoneViewSnapshot.rowLimit)
@@ -39,12 +41,66 @@ final class PhoneViewTests: XCTestCase {
     }
 
     func testMemoryReadFailureIsAbsentNotZero() throws {
-        let snapshot = PhoneViewSnapshot.make(takenAt: Date(), cpuLoad: 0, memory: nil, groups: [])
+        let result = snapshot(agents: .empty)
 
-        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: snapshot.encoded()) as? [String: Any])
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: result.encoded()) as? [String: Any])
 
         XCTAssertNil(object["memoryUsedBytes"])
         XCTAssertNil(object["memoryTotalBytes"])
+    }
+
+    private func claude(_ pid: pid_t, _ status: String?, summary: String? = nil) -> ClaudeAgentSessionStatus {
+        ClaudeAgentSessionStatus(
+            pid: pid, sessionId: "s\(pid)", projectName: "p\(pid)", cwd: "/x", status: status,
+            ageSeconds: 60, model: nil, contextTokens: 50, contextLimit: 200, subagentCount: 0,
+            name: nil, taskSummary: summary
+        )
+    }
+
+    private func zcode(_ id: String, active: Int) -> ZCodeSessionStatus {
+        ZCodeSessionStatus(
+            sessionId: id, workspaceName: id, activeAgents: active, totalAgents: 2,
+            totalTokens: nil, updatedAgoSeconds: 1
+        )
+    }
+
+    private func snapshot(agents: AgentSnapshot, todayTokens: Int? = nil) -> PhoneViewSnapshot {
+        PhoneViewSnapshot.make(
+            takenAt: Date(), cpuLoad: 0, memory: nil, groups: [],
+            agents: agents, todayTokens: todayTokens, instanceID: "mac-1"
+        )
+    }
+
+    func testAgentsPutWaitingFirstThenBusyThenIdle() {
+        let result = snapshot(agents: AgentSnapshot(
+            claudeSessions: [claude(1, "idle"), claude(2, "busy"), claude(3, "waiting")],
+            usage: nil,
+            zcodeSessions: []
+        ))
+
+        XCTAssertEqual(result.agents.map(\.state), ["waiting", "busy", "idle"])
+        XCTAssertEqual(result.agents.first?.contextFraction, 0.25)
+    }
+
+    func testFinishedZCodeSessionsAreLeftOut() {
+        let result = snapshot(agents: AgentSnapshot(
+            claudeSessions: [], usage: nil,
+            zcodeSessions: [zcode("done", active: 0), zcode("live", active: 1)]
+        ))
+
+        XCTAssertEqual(result.agents.map(\.project), ["live"])
+        XCTAssertEqual(result.agents.first?.tool, "ZCode")
+    }
+
+    /// ADR-0014:指令内容不出本机。
+    func testPromptTextNeverLeavesTheMac() throws {
+        let result = snapshot(agents: AgentSnapshot(
+            claudeSessions: [claude(1, "busy", summary: "secret-prompt")], usage: nil, zcodeSessions: []
+        ))
+
+        let json = try XCTUnwrap(String(bytes: result.encoded(), encoding: .utf8))
+
+        XCTAssertFalse(json.contains("secret-prompt"))
     }
 
     func testParsesBearerToken() {

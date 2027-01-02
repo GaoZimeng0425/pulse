@@ -39,6 +39,10 @@ final class AgentSessionFeature: MonitorFeature {
     @ObservationIgnored private var catalog = AgentSessionCatalog()
     @ObservationIgnored private var opencodeCatalog = OpenCodeSessionCatalog()
     @ObservationIgnored private var agentsVisible = false
+    /// 页面没开时还有没有别处要读快照(副屏,phone-view/03);有才低频补盘点。
+    @ObservationIgnored var externalDemand: () -> Bool = { false }
+    @ObservationIgnored private var lastExternalScanAt: Date?
+    private static let externalScanInterval: TimeInterval = 10
     @ObservationIgnored private var lastGitKickAt: Date?
     @ObservationIgnored private var lastGitDirs: [String] = []
     @ObservationIgnored private var gitTaskInFlight = false
@@ -61,8 +65,17 @@ final class AgentSessionFeature: MonitorFeature {
     /// 盘点时刻与快照同一时间轴(不另取钟)。
     func onRound(_ context: RoundContext) {
         lastRound = (context.update.snapshot.processes, context.takenAt)
-        guard agentsVisible else { return }
+        guard agentsVisible || isExternalScanDue(now: context.takenAt) else { return }
         kickCatalog()
+    }
+
+    private func isExternalScanDue(now: Date) -> Bool {
+        guard externalDemand() else { return false }
+        if let lastExternalScanAt, now.timeIntervalSince(lastExternalScanAt) < Self.externalScanInterval {
+            return false
+        }
+        lastExternalScanAt = now
+        return true
     }
 
     func visibilityChanged(_ visibility: MonitorVisibility) {

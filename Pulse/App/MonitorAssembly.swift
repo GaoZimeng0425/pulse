@@ -97,8 +97,15 @@ struct MonitorFeatures {
 }
 
 extension SystemMonitor {
-    private static func makePhoneView() -> PhoneViewFeature {
-        let snapshot = PhoneViewSnapshotBox(initialState: nil)
+    private static func makePhoneView(
+        readAgents: @escaping () -> (AgentSnapshot, [AgentDailyUsageRow])
+    ) -> PhoneViewFeature {
+        let snapshot = PhoneViewSnapshotBox(initialState: PhoneViewMailbox())
+        let stored = UserDefaults.standard.string(forKey: PhoneViewFeature.instanceStorageKey)
+        let instanceID = stored ?? UUID().uuidString
+        if stored == nil {
+            UserDefaults.standard.set(instanceID, forKey: PhoneViewFeature.instanceStorageKey)
+        }
         let tokenURL = URL.applicationSupportDirectory.appending(path: "Pulse/phone-view-token")
         let link = HostLink(
             options: .init(port: PhoneViewFeature.port, name: Host.current().localizedName),
@@ -109,7 +116,9 @@ extension SystemMonitor {
             link: link,
             snapshot: snapshot,
             loadEnabled: { UserDefaults.standard.bool(forKey: PhoneViewFeature.enabledStorageKey) },
-            persistEnabled: { UserDefaults.standard.set($0, forKey: PhoneViewFeature.enabledStorageKey) }
+            persistEnabled: { UserDefaults.standard.set($0, forKey: PhoneViewFeature.enabledStorageKey) },
+            instanceID: instanceID,
+            readAgents: readAgents
         )
     }
 
@@ -121,6 +130,18 @@ extension SystemMonitor {
         let history = HistoryFeature(engine: HistoryEngine.openDefault())
         // Claude / ZCode 的文件读与 OpenCode 的库读同一个读源(agent-opencode/01)。
         let agentSessionReader = LiveAgentSessionReader()
+        let agentSessions = AgentSessionFeature(
+            reader: agentSessionReader,
+            opencodeReader: agentSessionReader,
+            gitReader: LiveSessionGitStatusReader()
+        )
+        let agentUsage = AgentUsageFeature(
+            reader: LiveAgentUsageReader(),
+            store: history.agentUsageStore,
+            checkpoints: history.agentCheckpointStore
+        )
+        let phoneView = makePhoneView { (agentSessions.snapshot, agentUsage.rows) }
+        agentSessions.externalDemand = { [weak phoneView] in phoneView?.hasViewer ?? false }
         return SystemMonitor(
             sources: .live(heartbeatRelay: relay),
             projectRoots: projectRoots,
@@ -134,16 +155,8 @@ extension SystemMonitor {
                 ),
                 devServers: DevServerFeature(portScanner: LiveDevServerPortScanner()),
                 ports: PortsFeature(scanner: LiveGlobalPortScanner()),
-                agentSessions: AgentSessionFeature(
-                    reader: agentSessionReader,
-                    opencodeReader: agentSessionReader,
-                    gitReader: LiveSessionGitStatusReader()
-                ),
-                agentUsage: AgentUsageFeature(
-                    reader: LiveAgentUsageReader(),
-                    store: history.agentUsageStore,
-                    checkpoints: history.agentCheckpointStore
-                ),
+                agentSessions: agentSessions,
+                agentUsage: agentUsage,
                 rankings: RankingsFeature(nettopSource: LiveNettopCSVSource()),
                 history: history,
                 disk: DiskFeature(
@@ -172,7 +185,7 @@ extension SystemMonitor {
                     provider: LaunchdManifestProvider(source: LiveLaunchdPlistSource())
                 ),
                 energyImpact: EnergyImpactFeature(fetch: { try await EnergyHelperClient().fetchLatest() }),
-                phoneView: makePhoneView()
+                phoneView: phoneView
             )
         )
     }

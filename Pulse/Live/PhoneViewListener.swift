@@ -190,8 +190,16 @@ final class PhoneViewListener: LinkListener, @unchecked Sendable {
         return switch gate.rejection(source: "\(host)", token: request.token) {
         case .unauthorized: .error(401, "unauthorized")
         case .forbiddenSource: .error(403, "forbidden_network")
-        case nil: PhoneViewHTTP.respond(to: request, snapshot: snapshot.withLock { $0 })
+        case nil: serve(request)
         }
+    }
+
+    private func serve(_ request: PhoneViewHTTP.Request) -> PhoneViewHTTP.Response {
+        let response = PhoneViewHTTP.respond(to: request, snapshot: snapshot.withLock { $0.snapshot })
+        if response.status == 200 {
+            snapshot.withLock { $0.servedAt = .now }
+        }
+        return response
     }
 
     private func send(_ response: PhoneViewHTTP.Response, on connection: NWConnection) {

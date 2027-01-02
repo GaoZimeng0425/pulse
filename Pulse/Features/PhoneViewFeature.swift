@@ -5,8 +5,13 @@ import PulseCore
 import RemoteLinkCore
 import RemoteLinkHost
 
-/// 待发给副屏的最新快照:主线程写,监听队列读。
-typealias PhoneViewSnapshotBox = OSAllocatedUnfairLock<Data?>
+/// 主线程与监听队列之间的交接:最新快照,以及最近一次被取走的时刻。
+struct PhoneViewMailbox {
+    var snapshot: Data?
+    var servedAt: Date?
+}
+
+typealias PhoneViewSnapshotBox = OSAllocatedUnfairLock<PhoneViewMailbox>
 
 /// 副屏(phone-view/01,ADR-0014;ADR-0003 MonitorFeature):开关默认关,开着才监听,
 /// 每轮把快照交给监听侧。只读现成的轮上下文,不改采样节奏、不另起采集。
@@ -16,6 +21,9 @@ final class PhoneViewFeature: MonitorFeature {
     static let enabledStorageKey = "phoneView.enabled"
     /// 避开 RemoteSync 的 57290。
     static let port = 57292
+    static let instanceStorageKey = "phoneView.instanceID"
+    /// 副屏每 5s 取一次;超过这个时长没来取就当没人看。
+    private static let viewerTimeout: TimeInterval = 15
 
     private(set) var isEnabled: Bool
     private(set) var statusText = "未开启"
@@ -25,6 +33,8 @@ final class PhoneViewFeature: MonitorFeature {
     @ObservationIgnored private let link: HostLink?
     @ObservationIgnored private let snapshot: PhoneViewSnapshotBox
     @ObservationIgnored private let persistEnabled: (Bool) -> Void
+    @ObservationIgnored private let instanceID: String
+    @ObservationIgnored private let readAgents: () -> (AgentSnapshot, [AgentDailyUsageRow])
     @ObservationIgnored private var observation: Task<Void, Never>?
     /// 启停串成一条链:连点开关时按点击顺序生效。
     @ObservationIgnored private var transition: Task<Void, Never>?
@@ -33,11 +43,15 @@ final class PhoneViewFeature: MonitorFeature {
         link: HostLink?,
         snapshot: PhoneViewSnapshotBox,
         loadEnabled: () -> Bool,
-        persistEnabled: @escaping (Bool) -> Void
+        persistEnabled: @escaping (Bool) -> Void,
+        instanceID: String,
+        readAgents: @escaping () -> (AgentSnapshot, [AgentDailyUsageRow])
     ) {
         self.link = link
         self.snapshot = snapshot
         self.persistEnabled = persistEnabled
+        self.instanceID = instanceID
+        self.readAgents = readAgents
         isEnabled = loadEnabled()
     }
 
@@ -45,10 +59,18 @@ final class PhoneViewFeature: MonitorFeature {
     static func inert() -> PhoneViewFeature {
         PhoneViewFeature(
             link: nil,
-            snapshot: PhoneViewSnapshotBox(initialState: nil),
+            snapshot: PhoneViewSnapshotBox(initialState: PhoneViewMailbox()),
             loadEnabled: { false },
-            persistEnabled: { _ in }
+            persistEnabled: { _ in },
+            instanceID: "inert",
+            readAgents: { (.empty, []) }
         )
+    }
+
+    /// 最近有没有副屏在取数:会话盘点只在这时为它补做(agent-scan-cost 的可见性闸)。
+    var hasViewer: Bool {
+        guard isEnabled, let servedAt = snapshot.withLock({ $0.servedAt }) else { return false }
+        return Date.now.timeIntervalSince(servedAt) < Self.viewerTimeout
     }
 
     func setEnabled(_ enabled: Bool) {
@@ -73,15 +95,19 @@ final class PhoneViewFeature: MonitorFeature {
 
     func onRound(_ context: RoundContext) {
         guard isEnabled else { return }
+        let (agents, usage) = readAgents()
         let next = PhoneViewSnapshot.make(
             takenAt: context.takenAt,
             cpuLoad: context.update.systemCPULoad,
             memory: context.update.memory,
-            groups: context.groups
+            groups: context.groups,
+            agents: agents,
+            todayTokens: usage.isEmpty ? nil : AgentUsageWindow.figures(rows: usage, days: 1).todayTotal,
+            instanceID: instanceID
         )
         do {
             let data = try next.encoded()
-            snapshot.withLock { $0 = data }
+            snapshot.withLock { $0.snapshot = data }
         } catch {
             LogService.error("副屏快照编码失败:\(error)", category: "PhoneView")
         }
@@ -108,7 +134,7 @@ final class PhoneViewFeature: MonitorFeature {
         if isEnabled {
             enqueue { await $0.start() }
         } else {
-            snapshot.withLock { $0 = nil }
+            snapshot.withLock { $0 = PhoneViewMailbox() }
             enqueue { await $0.stop() }
         }
     }

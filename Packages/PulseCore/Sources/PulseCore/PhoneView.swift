@@ -16,7 +16,19 @@ public struct PhoneViewSnapshot: Codable, Equatable, Sendable {
         public let isOrphan: Bool
     }
 
+    public struct Agent: Codable, Equatable, Sendable {
+        public let tool: String
+        public let project: String
+        public let name: String?
+        /// "waiting" / "busy" / "idle",未知值原样透传。不含任何指令内容(ADR-0014)。
+        public let state: String
+        public let ageSeconds: Double?
+        public let contextFraction: Double?
+    }
+
     public let protocolVersion: Int
+    /// 这台 Mac 的固定标识:令牌换过后重扫,副屏靠它认出是同一台。
+    public let instanceID: String
     /// 采样时刻,Unix 毫秒。
     public let takenAt: Int64
     public let cpuLoad: Double
@@ -25,12 +37,18 @@ public struct PhoneViewSnapshot: Codable, Equatable, Sendable {
     public let memoryTotalBytes: UInt64?
     public let cpuGroups: [Group]
     public let memoryGroups: [Group]
+    public let agents: [Agent]
+    /// 今天的 token 用量(账本口径,实际值);账本还没数据时缺省。
+    public let todayTokens: Int?
 
     public static func make(
         takenAt: Date,
         cpuLoad: Double,
         memory: MemoryBreakdown?,
-        groups: [ProcessGroup]
+        groups: [ProcessGroup],
+        agents: AgentSnapshot,
+        todayTokens: Int?,
+        instanceID: String
     ) -> PhoneViewSnapshot {
         func rows(_ ranked: [ProcessGroup]) -> [Group] {
             ranked.prefix(rowLimit).map {
@@ -45,13 +63,46 @@ public struct PhoneViewSnapshot: Codable, Equatable, Sendable {
         }
         return PhoneViewSnapshot(
             protocolVersion: currentProtocol,
+            instanceID: instanceID,
             takenAt: Int64((takenAt.timeIntervalSince1970 * 1000).rounded()),
             cpuLoad: cpuLoad,
             memoryUsedBytes: memory?.usedBytes,
             memoryTotalBytes: memory?.totalBytes,
             cpuGroups: rows(Leaderboard.ranked(groups, by: \.cpuPercent, id: \.id)),
-            memoryGroups: rows(Leaderboard.ranked(groups, by: \.memoryBytes, id: \.id))
+            memoryGroups: rows(Leaderboard.ranked(groups, by: \.memoryBytes, id: \.id)),
+            agents: agentRows(agents),
+            todayTokens: todayTokens
         )
+    }
+
+    /// 等你处理的排最前,其次在忙;同档保持来源里的顺序。
+    private static func agentRows(_ snapshot: AgentSnapshot) -> [Agent] {
+        let claude = snapshot.claudeSessions.map {
+            Agent(
+                tool: "Claude", project: $0.projectName, name: $0.name,
+                state: $0.status?.lowercased() ?? "idle",
+                ageSeconds: $0.ageSeconds, contextFraction: $0.contextFraction
+            )
+        }
+        // ZCode 只有"还有没有活跃 agent",结束的会话不上屏。
+        let zcode = snapshot.zcodeSessions.filter { $0.activeAgents > 0 }.map {
+            Agent(
+                tool: "ZCode", project: $0.workspaceName ?? "ZCode", name: nil,
+                state: "busy", ageSeconds: nil, contextFraction: nil
+            )
+        }
+        let openCode = snapshot.opencodeSessions.map {
+            Agent(
+                tool: "OpenCode", project: $0.projectName, name: nil,
+                state: "running", ageSeconds: $0.ageSeconds, contextFraction: nil
+            )
+        }
+        let order = ["waiting": 0, "busy": 1]
+        let all = claude + zcode + openCode
+        return all.indices
+            .sorted { (order[all[$0].state] ?? 2, $0) < (order[all[$1].state] ?? 2, $1) }
+            .prefix(rowLimit)
+            .map { all[$0] }
     }
 
     public func encoded() throws -> Data {
