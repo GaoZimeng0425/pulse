@@ -140,7 +140,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        restart()
+        restart(keepReadings = true)
     }
 
     override fun onStop() {
@@ -170,17 +170,22 @@ class MainActivity : ComponentActivity() {
     }
 
     /** 前台才取数:退到后台或熄屏即停(onStop) */
-    private fun restart() {
+    private fun restart(keepReadings: Boolean = false) {
         polling?.cancel()
         screen = ScreenPolicy()
-        icons = JSONObject()
-        iconNames = emptySet()
-        showIcons()
-        details = JSONObject()
+        // 从后台切回来还是同一台 Mac:上一次的画面留着(标成过时),不清成"正在连接"。
+        val previous = view.opt("snapshot").takeIf { keepReadings }
+        if (previous == null) {
+            icons = JSONObject()
+            iconNames = emptySet()
+            showIcons()
+            details = JSONObject()
+            showDetails()
+        }
         detailsDueAt = 0L
-        showDetails()
         keepScreenOn(true)
         view = JSONObject().put("status", if (pairings.current == null) "unpaired" else "connecting")
+            .put("snapshot", previous)
         render()
         polling = lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
