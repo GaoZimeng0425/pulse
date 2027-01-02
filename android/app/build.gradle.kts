@@ -13,8 +13,8 @@ android {
         applicationId = "dev.local.pulsepanel"
         minSdk = 29
         targetSdk = 35
-        versionCode = 9
-        versionName = "0.9"
+        versionCode = 10
+        versionName = "1.0"
     }
 
     compileOptions {

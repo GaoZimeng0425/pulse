@@ -106,8 +106,8 @@ footer button{font:inherit;background:none;border:0;color:var(--ink)}
 nav{display:flex;gap:2px;background:var(--card);border-radius:9999px;padding:2px}
 nav button{display:flex;align-items:center;gap:4px;padding:5px 7px;white-space:nowrap;border-radius:9999px;color:var(--ink2)!important;font-size:12px}
 nav button.on{background:var(--tint-bg);color:var(--tint)!important;font-weight:600}
-#state{justify-self:end;font-size:17px;font-weight:600;color:var(--ink2);white-space:nowrap}
-#state.bad{color:var(--warn);font-size:12px}
+#state{justify-self:end;font-size:12px;font-weight:600;color:var(--ink2);white-space:nowrap}
+#state.bad{color:var(--warn)}
 #hint{flex:1;display:none;align-items:center;justify-content:center;text-align:center;white-space:pre-line;color:var(--ink2);font-size:17px;line-height:1.9}
 </style>
 </head>
@@ -710,7 +710,8 @@ var panel = (function () {
     $('pages').className = stale ? 'stale' : '';
     var time = s ? new Date(s.takenAt).toLocaleTimeString('zh-CN', { hour12: false, hour: '2-digit', minute: '2-digit' }) : '';
     var problem = { offline: '连不上', unauthorized: '配对已失效', connecting: '连接中' }[view.status];
-    $('state').textContent = problem ? problem + (time ? ' · 停在 ' + time : '') : time;
+    // 正常时不放时间(时钟页有);只在读数过时的时候说停在几点。
+    $('state').textContent = problem ? problem + (time ? ' · 停在 ' + time : '') : '';
     $('state').className = stale ? 'bad' : '';
     if (s && !hint) {
       draw();
