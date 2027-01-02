@@ -606,8 +606,13 @@ var panel = (function () {
     var pages = $('pages');
     return pages.clientWidth ? Math.round(pages.scrollLeft / pages.clientWidth) : 0;
   }
-  function go(index, behavior) {
-    $('pages').scrollTo({ left: index * $('pages').clientWidth, behavior: behavior || 'smooth' });
+  // 点页签与自动翻页不滑动:直接换页,新页淡入;手指左右滑仍跟手。
+  var FADE_MS = 220;
+  function go(index) {
+    if (index === pageIndex()) return;
+    $('pages').scrollTo({ left: index * $('pages').clientWidth, behavior: 'instant' });
+    $('pages').children[index].animate([{ opacity: 0 }, { opacity: 1 }], { duration: FADE_MS, easing: 'ease-out' });
+    highlight();
   }
 
   // 有会话在等人:顶部弹一条,几秒后自己收;同一个会话一直在等就不再弹,点它去智能体页。
