@@ -1,0 +1,203 @@
+package dev.local.pulsepanel
+
+import android.annotation.SuppressLint
+import android.app.AlertDialog
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import android.os.SystemClock
+import android.view.View
+import android.view.WindowInsets
+import android.view.WindowInsetsController
+import android.view.WindowManager
+import android.webkit.JavascriptInterface
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import dev.local.remotelink.client.DialException
+import dev.local.remotelink.core.PairingCode
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import org.json.JSONException
+import org.json.JSONObject
+
+/** 副屏本体:原生这层管配对、取数和常亮,画面全在 assets/panel.html */
+class MainActivity : ComponentActivity() {
+    private val client = SnapshotClient()
+    private lateinit var web: WebView
+    private var pairings = Pairings()
+    private var screen = ScreenPolicy()
+    private var pageReady = false
+    private var view = JSONObject().put("status", "unpaired")
+    private var polling: Job? = null
+
+    private val scan = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val code = result.data?.getStringExtra(ScanActivity.EXTRA_CODE) ?: return@registerForActivityResult
+        val outcome = PairingCode.decode(code) as? PairingCode.Outcome.Ok ?: return@registerForActivityResult
+        change(pairings.add(outcome.pairing))
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        pairings = Pairings.load(preferences().getString(KEY, null))
+        web = WebView(this)
+        // 页面只渲染,不自己联网。
+        web.settings.javaScriptEnabled = true
+        web.settings.blockNetworkLoads = true
+        web.webViewClient = object : WebViewClient() {
+            override fun onPageFinished(page: WebView?, url: String?) {
+                pageReady = true
+                render()
+            }
+        }
+        web.addJavascriptInterface(Shell(), "Shell")
+        web.loadUrl("file:///android_asset/panel.html")
+        setContentView(web)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        restart()
+    }
+
+    override fun onStop() {
+        polling?.cancel()
+        super.onStop()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) return
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            window.insetsController?.apply {
+                hide(WindowInsets.Type.systemBars())
+                systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            }
+        } else {
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility =
+                View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                    View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+        }
+    }
+
+    /** 前台才取数:退到后台或熄屏即停(onStop) */
+    private fun restart() {
+        polling?.cancel()
+        screen = ScreenPolicy()
+        keepScreenOn(true)
+        view = JSONObject().put("status", if (pairings.current == null) "unpaired" else "connecting")
+        render()
+        polling = lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (true) {
+                    poll()
+                    delay(INTERVAL_MS)
+                }
+            }
+        }
+    }
+
+    private suspend fun poll() {
+        val mac = pairings.current ?: return
+        try {
+            val reached = client.fetch(mac.pairing)
+            val snapshot = JSONObject(reached.value)
+            screen = screen.succeeded()
+            if (snapshot.optInt("protocolVersion") != PROTOCOL) {
+                view = JSONObject().put("status", "upgrade")
+            } else {
+                var next = pairings.updated(mac.pairing.preferring(reached.endpoint))
+                snapshot.optString("instanceID").takeIf { it.isNotEmpty() }?.let {
+                    next = next.identified(mac.pairing.token, it)
+                }
+                if (next != pairings) save(next)
+                view = JSONObject().put("status", "ok").put("snapshot", snapshot)
+            }
+        } catch (error: DialException) {
+            fail(if (error is DialException.Unauthorized) "unauthorized" else "offline")
+        } catch (_: JSONException) {
+            fail("offline")
+        }
+        keepScreenOn(screen.keepOn(SystemClock.elapsedRealtime()))
+        render()
+    }
+
+    /** 保留上一次的读数,页面标成过时 */
+    private fun fail(status: String) {
+        screen = screen.failed(SystemClock.elapsedRealtime())
+        view = JSONObject().put("status", status).put("snapshot", view.opt("snapshot"))
+    }
+
+    private fun render() {
+        if (!pageReady) return
+        view.put("mac", pairings.current?.pairing?.name ?: "Mac").put("macCount", pairings.items.size)
+        web.evaluateJavascript("panel.update($view)", null)
+    }
+
+    private fun keepScreenOn(on: Boolean) {
+        if (on) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
+
+    private fun preferences() = getSharedPreferences("panel", Context.MODE_PRIVATE)
+
+    private fun save(next: Pairings) {
+        pairings = next
+        preferences().edit().putString(KEY, next.save()).apply()
+    }
+
+    private fun change(next: Pairings) {
+        save(next)
+        restart()
+    }
+
+    private fun showMenu() {
+        val names = pairings.items.mapIndexed { index, mac ->
+            val mark = if (index == pairings.selected) "✓ " else "　 "
+            mark + (mac.pairing.name ?: mac.pairing.endpoints.first().host)
+        }
+        val actions = buildList {
+            add("扫码添加 Mac")
+            if (pairings.current != null) add("删除当前这台")
+        }
+        AlertDialog.Builder(this)
+            .setItems((names + actions).toTypedArray()) { _, which ->
+                when {
+                    which < names.size -> change(pairings.select(which))
+                    which == names.size -> scan.launch(Intent(this, ScanActivity::class.java))
+                    else -> confirmRemoval()
+                }
+            }
+            .show()
+    }
+
+    private fun confirmRemoval() {
+        AlertDialog.Builder(this)
+            .setMessage("删除这台 Mac 的配对?要再看它需要重新扫码。")
+            .setNegativeButton("取消", null)
+            .setPositiveButton("删除") { _, _ -> change(pairings.removeCurrent()) }
+            .show()
+    }
+
+    /** 页面只能叫出原生菜单 */
+    private inner class Shell {
+        @JavascriptInterface
+        fun menu() = runOnUiThread { showMenu() }
+    }
+
+    private companion object {
+        const val KEY = "pairings"
+        const val PROTOCOL = 1
+        const val INTERVAL_MS = 5_000L
+    }
+}

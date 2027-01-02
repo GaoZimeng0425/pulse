@@ -14,6 +14,9 @@ packages:
   # 纯逻辑层(arch-review-2026-10-18/05):只依赖 Foundation / GRDB,`swift test` 不起宿主可跑。
   PulseCore:
     path: Packages/PulseCore
+  # 设备互连(phone-view/01):私有仓库,submodule 引入;新 worktree 先 git submodule update --init。
+  remote-link:
+    path: remote-link
 targets:
   Pulse:
     type: application
@@ -27,6 +30,10 @@ targets:
       - package: PulseCore
         product: PulseCore
         embed: true
+      - package: remote-link
+        product: RemoteLinkCore
+      - package: remote-link
+        product: RemoteLinkHost
     settings:
       base:
         PRODUCT_NAME: Pulse
@@ -86,6 +93,8 @@ targets:
       - target: Pulse
       - package: PulseCore
         product: PulseCore
+      - package: remote-link
+        product: RemoteLinkCore
 schemes:
   Pulse:
     build:

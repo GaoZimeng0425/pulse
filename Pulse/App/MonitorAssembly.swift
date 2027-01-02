@@ -1,5 +1,6 @@
 import Foundation
 import PulseCore
+import RemoteLinkHost
 
 // MARK: - 装配(SystemMonitor 的构造入参与真实装配工厂)
 
@@ -66,6 +67,7 @@ struct MonitorFeatures {
     let containers: ContainerFeature
     let launchdManifest: LaunchdManifestFeature
     let energyImpact: EnergyImpactFeature
+    let phoneView: PhoneViewFeature
 
     /// 派发顺序:onRound / 广播 / 可见性 / 传感器登记 / 启停都按它走。
     var registry: [any MonitorFeature] {
@@ -89,11 +91,37 @@ struct MonitorFeatures {
             containers,
             launchdManifest,
             energyImpact,
+            phoneView,
         ]
     }
 }
 
 extension SystemMonitor {
+    private static func makePhoneView(
+        readAgents: @escaping () -> (AgentSnapshot, [AgentDailyUsageRow])
+    ) -> PhoneViewFeature {
+        let snapshot = PhoneViewSnapshotBox(initialState: PhoneViewMailbox())
+        let stored = UserDefaults.standard.string(forKey: PhoneViewFeature.instanceStorageKey)
+        let instanceID = stored ?? UUID().uuidString
+        if stored == nil {
+            UserDefaults.standard.set(instanceID, forKey: PhoneViewFeature.instanceStorageKey)
+        }
+        let tokenURL = URL.applicationSupportDirectory.appending(path: "Pulse/phone-view-token")
+        let link = HostLink(
+            options: .init(port: PhoneViewFeature.port, name: Host.current().localizedName),
+            listeners: PhoneViewListenerFactory(snapshot: snapshot),
+            tokens: FileTokenStore(url: tokenURL)
+        )
+        return PhoneViewFeature(
+            link: link,
+            snapshot: snapshot,
+            loadEnabled: { UserDefaults.standard.bool(forKey: PhoneViewFeature.enabledStorageKey) },
+            persistEnabled: { UserDefaults.standard.set($0, forKey: PhoneViewFeature.enabledStorageKey) },
+            instanceID: instanceID,
+            readAgents: readAgents
+        )
+    }
+
     /// 真实装配(PulseApp 唯一入口):全部 Live 源 + 应用历史库(打开失败降级为
     /// 无历史,已记日志)+ 标准偏好里的告警设置。
     static func live(projectRoots: [String]) -> SystemMonitor {
@@ -102,6 +130,18 @@ extension SystemMonitor {
         let history = HistoryFeature(engine: HistoryEngine.openDefault())
         // Claude / ZCode 的文件读与 OpenCode 的库读同一个读源(agent-opencode/01)。
         let agentSessionReader = LiveAgentSessionReader()
+        let agentSessions = AgentSessionFeature(
+            reader: agentSessionReader,
+            opencodeReader: agentSessionReader,
+            gitReader: LiveSessionGitStatusReader()
+        )
+        let agentUsage = AgentUsageFeature(
+            reader: LiveAgentUsageReader(),
+            store: history.agentUsageStore,
+            checkpoints: history.agentCheckpointStore
+        )
+        let phoneView = makePhoneView { (agentSessions.snapshot, agentUsage.rows) }
+        agentSessions.externalDemand = { [weak phoneView] in phoneView?.hasViewer ?? false }
         return SystemMonitor(
             sources: .live(heartbeatRelay: relay),
             projectRoots: projectRoots,
@@ -115,16 +155,8 @@ extension SystemMonitor {
                 ),
                 devServers: DevServerFeature(portScanner: LiveDevServerPortScanner()),
                 ports: PortsFeature(scanner: LiveGlobalPortScanner()),
-                agentSessions: AgentSessionFeature(
-                    reader: agentSessionReader,
-                    opencodeReader: agentSessionReader,
-                    gitReader: LiveSessionGitStatusReader()
-                ),
-                agentUsage: AgentUsageFeature(
-                    reader: LiveAgentUsageReader(),
-                    store: history.agentUsageStore,
-                    checkpoints: history.agentCheckpointStore
-                ),
+                agentSessions: agentSessions,
+                agentUsage: agentUsage,
                 rankings: RankingsFeature(nettopSource: LiveNettopCSVSource()),
                 history: history,
                 disk: DiskFeature(
@@ -152,7 +184,8 @@ extension SystemMonitor {
                 launchdManifest: LaunchdManifestFeature(
                     provider: LaunchdManifestProvider(source: LiveLaunchdPlistSource())
                 ),
-                energyImpact: EnergyImpactFeature(fetch: { try await EnergyHelperClient().fetchLatest() })
+                energyImpact: EnergyImpactFeature(fetch: { try await EnergyHelperClient().fetchLatest() }),
+                phoneView: phoneView
             )
         )
     }
