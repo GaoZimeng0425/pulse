@@ -4,62 +4,87 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
+/* 色值、圆角、间距、行两档都取自仓库根的 DESIGN.md(深色外观、舒适档)。 */
+:root{--window:#1a1a1d;--card:#1f1f22;--high:#27272b;--ink:#f2f2f4;--ink2:#98989d;--ink3:#6e6e73;
+  --cpu:#3987e5;--mem:#9085e9;--disk:#c98500;--net:#199e70;--bat:#2fa83a;--gpu:#d55181;--sen:#e07b5f;--proj:#d95926;--bad:#ff453a;--warn:#c98500}
 *{margin:0;padding:0;box-sizing:border-box}
-html,body{height:100%;overflow:hidden;background:#07080b;color:#eef0f4;font:14px -apple-system,"PingFang SC",Roboto,sans-serif;font-variant-numeric:tabular-nums}
-/* 版面按 936×432 画,root 整体放大到设备尺寸;宽高由脚本写入。 */
-#root{position:absolute;left:0;top:0;transform-origin:0 0;display:flex;flex-direction:column;
-  background:radial-gradient(600px 300px at 90% 0,#1b1430 0,transparent 70%),radial-gradient(500px 300px at 0 100%,#0b1d22 0,transparent 70%),#07080b}
+html,body{height:100%;overflow:hidden;background:var(--window);color:var(--ink);font:12px -apple-system,"PingFang SC",Roboto,sans-serif;font-variant-numeric:tabular-nums}
+/* 版面按 936×432 画,root 整体缩放到设备尺寸;宽高由脚本写入。 */
+#root{position:absolute;left:0;top:0;transform-origin:0 0;display:flex;flex-direction:column;background:var(--window)}
 #pages{flex:1;min-height:0;display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none}
 #pages::-webkit-scrollbar{display:none}
 #pages.stale{opacity:.4}
-.page{flex:0 0 100%;min-width:0;height:100%;display:grid;gap:10px;padding:10px 12px 4px;scroll-snap-align:start;scroll-snap-stop:always}
-.a{grid-template-columns:repeat(6,minmax(0,1fr));grid-template-rows:184px minmax(0,1fr)}
-.b{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr))}
-.cc{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
-.d{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:minmax(0,1fr)}
-.e{grid-template-columns:minmax(0,.8fr) minmax(0,1.1fr) minmax(0,1.1fr);grid-template-rows:minmax(0,1fr)}
-.quota{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:0}
-.sub{font-size:11px;color:#8b90a0}
-.c{background:linear-gradient(180deg,rgba(255,255,255,.065),rgba(255,255,255,.03));border:1px solid rgba(255,255,255,.09);border-radius:18px;padding:11px 14px;min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden}
-.span2{grid-column:span 2}
-.bare{background:none;border:0;justify-content:center}
-.h{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:12px;color:#8b90a0;white-space:nowrap}
-.h b{font-size:13px;letter-spacing:.04em}
-.h strong{font-size:17px}
-.big{font-size:34px;font-weight:600;line-height:1.1}.big small{font-size:15px;color:#8b90a0;margin-left:3px;font-weight:500}
-.item{padding:3px 0}
-.row{display:flex;justify-content:space-between;gap:8px;white-space:nowrap}
-.row span:first-child{overflow:hidden;text-overflow:ellipsis;min-width:0}
-.mut{color:#8b90a0;font-size:12px}.busy{color:#7ee08a}.waiting{color:#ffb454;font-weight:700}.running{color:#7ee08a}
-.orphan{color:#fb923c}
-.bar{height:5px;border-radius:3px;background:rgba(255,255,255,.09);overflow:hidden;margin-top:3px}.bar i{display:block;height:100%}
-.grow{flex:1;min-height:0}
+.page{flex:0 0 100%;min-width:0;height:100%;display:grid;gap:8px;padding:10px 12px 2px;scroll-snap-align:start;scroll-snap-stop:always;grid-template-rows:minmax(0,1fr)}
+.overview{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr))}
+.split{grid-template-columns:minmax(0,2fr) minmax(0,3fr)}
+.pair{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.card{background:var(--card);border-radius:12px;padding:12px;min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.head{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;white-space:nowrap;margin-bottom:6px}
+.badge{width:22px;height:22px;border-radius:8px;display:flex;align-items:center;justify-content:center;flex:none}
+.badge svg,nav svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.head .note{margin-left:auto;font-size:10.5px;font-weight:400;color:var(--ink3)}
+.figure{font-size:30px;font-weight:700;letter-spacing:-.02em;line-height:1.15;white-space:nowrap}
+.figure.main{font-size:44px}
+.figure small{font-size:15px;font-weight:600;color:var(--ink2);margin-left:4px;letter-spacing:0}
+.sub{font-size:12px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tiny{font-size:10.5px;color:var(--ink3)}
+.grow{flex:1;min-height:0;margin-top:6px}
 .grow svg{display:block;width:100%;height:100%}
-.ring{align-items:center;justify-content:center;gap:3px;padding:8px 4px;text-align:center}
-.clock{font-size:76px;font-weight:200;line-height:1;letter-spacing:-.02em}
-.line{display:flex;align-items:center;gap:12px;flex:1;min-height:0;border-top:1px solid #ffffff12}
-.line b{width:38px;font-size:12px}.line .grow{height:44px}
-.line span{width:84px;text-align:right;font-size:20px;font-weight:600;white-space:nowrap}
-footer{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;height:22px;padding:0 16px;font-size:12px;color:#8b90a0}
-footer button{justify-self:start;background:none;border:0;color:#eef0f4;font-size:12px;font-weight:600;padding:4px 0}
-#dots{display:flex;gap:6px}#dots i{width:6px;height:6px;border-radius:3px;background:#ffffff30}#dots i.on{width:18px;background:#fff}
-#state{justify-self:end}#state.bad{color:#fb923c;font-weight:600}
-#hint{flex:1;display:none;align-items:center;justify-content:center;text-align:center;white-space:pre-line;color:#8b90a0;font-size:17px;line-height:1.9}
+.meter{height:4px;border-radius:9999px;background:var(--high);overflow:hidden}
+.meter i{display:block;height:100%;border-radius:9999px}
+.list{flex:1;min-height:0;overflow:hidden}
+.row{display:flex;align-items:center;gap:8px;height:36px}
+.icon{width:22px;height:22px;flex:none;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:600}
+.body{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.line{display:flex;justify-content:space-between;align-items:baseline;gap:8px;white-space:nowrap}
+.name{font-size:14.5px;font-weight:500;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.value{font-size:14.5px;font-weight:600;flex:none}
+.value small{font-size:10.5px;font-weight:400;color:var(--ink3);margin-right:6px}
+.chip{flex:none;font-size:10.5px;padding:1px 7px;border-radius:9999px;background:var(--high);color:var(--ink2)}
+.orphan .name{color:#ff9f0a}
+.empty{color:var(--ink3);padding:8px 0}
+footer{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;height:36px;padding:0 12px;flex:none}
+footer button{font:inherit;background:none;border:0;color:var(--ink)}
+#mac{justify-self:start;font-size:12px;font-weight:600;padding:6px 0;max-width:100%;overflow:hidden;white-space:nowrap}
+nav{display:flex;gap:2px;background:var(--card);border-radius:9999px;padding:2px}
+nav button{display:flex;align-items:center;gap:4px;padding:5px 11px;border-radius:9999px;color:var(--ink2)!important;font-size:12px}
+nav button.on{background:var(--tint-bg);color:var(--tint)!important;font-weight:600}
+#state{justify-self:end;font-size:17px;font-weight:600;color:var(--ink2);white-space:nowrap}
+#state.bad{color:var(--warn);font-size:12px}
+#hint{flex:1;display:none;align-items:center;justify-content:center;text-align:center;white-space:pre-line;color:var(--ink2);font-size:17px;line-height:1.9}
 </style>
 </head>
 <body>
 <div id="root">
-  <div id="pages"><div class="page a" id="p0"></div><div class="page b" id="p1"></div><div class="page cc" id="p2"></div><div class="page e" id="p3"></div><div class="page d" id="p4"></div></div>
+  <div id="pages">
+    <div class="page overview"></div><div class="page split"></div><div class="page split"></div>
+    <div class="page pair"></div><div class="page split"></div><div class="page pair"></div>
+  </div>
   <div id="hint"></div>
-  <footer><button id="mac" onclick="Shell.menu()">Pulse 副屏</button><div id="dots"><i class="on"></i><i></i><i></i><i></i><i></i></div><span id="state"></span></footer>
+  <footer><button id="mac" onclick="Shell.menu()">Pulse 副屏</button><nav id="tabs"></nav><span id="state"></span></footer>
 </div>
 <script>
 'use strict';
 var panel = (function () {
   var $ = function (id) { return document.getElementById(id); };
-  var C = { cpu: '#2dd4bf', gpu: '#a3e635', mem: '#a78bfa', net: '#f59e0b', up: '#60a5fa', temp: '#fb7a3c', ag: '#e2855f' };
+  var C = { cpu: '#3987e5', mem: '#9085e9', disk: '#c98500', net: '#199e70', bat: '#2fa83a', gpu: '#d55181', sen: '#e07b5f', proj: '#d95926' };
+  var CATEGORY = { app: '#ac8e68', project: C.cpu, system: '#98989d', backgroundService: C.net, orphan: '#ff9f0a' };
+  var PATHS = {
+    overview: 'M2 2h3.5v3.5H2zM8.5 2H12v3.5H8.5zM2 8.5h3.5V12H2zM8.5 8.5H12V12H8.5z',
+    cpu: 'M3.5 3.5h7v7h-7zM5.5 1.5v2M8.5 1.5v2M5.5 10.5v2M8.5 10.5v2M1.5 5.5h2M1.5 8.5h2M10.5 5.5h2M10.5 8.5h2',
+    mem: 'M1.5 4h11v5h-11zM3.5 9v2M6 9v2M8.5 9v2M11 9v2',
+    bat: 'M8 1.5 3.5 8H7l-1 4.5L10.5 6H7z',
+    agent: 'M7 1.5v3M7 9.5v3M1.5 7h3M9.5 7h3M3 3l2 2M9 9l2 2M11 3 9 5M5 9l-2 2',
+    proj: 'M1.5 3.5h4l1 1.5h6v6.5h-11z',
+    net: 'M4 12V2M4 2 2 4.5M4 2l2 2.5M10 2v10M10 12 8 9.5M10 12l2-2.5',
+    disk: 'M2 3.5h10v7H2zM4 8.5h.5M6 8.5h.5',
+    gpu: 'M1.5 3.5h11v7h-11zM5 7a1.8 1.8 0 1 0 3.6 0A1.8 1.8 0 1 0 5 7',
+    sen: 'M7 8V2.5M7 12a2 2 0 1 0 0-4 2 2 0 0 0 0 4'
+  };
+  var TABS = [['总览', 'overview', C.cpu], ['CPU', 'cpu', C.cpu], ['内存', 'mem', C.mem], ['耗电', 'bat', C.bat], ['智能体', 'agent', C.mem], ['项目', 'proj', C.proj]];
   var stateNames = { waiting: '等你', busy: '在忙', idle: '空闲', running: '运行中', shell: 'Shell' };
-  var logicalHeight = 432;
+  var stateColors = { waiting: C.disk, busy: C.bat, running: C.bat };
+  var logicalHeight = 432, icons = {}, last = null;
 
   // 进程名、项目名来自对端,进 innerHTML 前一律转义。
   function esc(text) {
@@ -68,6 +93,7 @@ var panel = (function () {
   function has(v) { return v !== undefined && v !== null; }
   function round(v) { return has(v) ? String(Math.round(v)) : '—'; }
   function gb(bytes) { return (bytes / 1073741824).toFixed(1); }
+  function clampFraction(v) { return Math.max(0, Math.min(v || 0, 1)); }
   function rate(bytes) {
     if (!has(bytes)) return ['—', ''];
     if (bytes >= 1048576) return [(bytes / 1048576).toFixed(1), 'MB/s'];
@@ -78,133 +104,100 @@ var panel = (function () {
     if (n >= 1e4) return [(n / 1e4).toFixed(1), '万'];
     return [String(n), ''];
   }
-  function two(n) { return (n < 10 ? '0' : '') + n; }
-
-  function card(html, cls) { return '<div class="c ' + (cls || '') + '">' + html + '</div>'; }
-  function head(title, color, right) {
-    return '<div class="h"><b style="color:' + color + '">' + title + '</b><span>' + (right || '') + '</span></div>';
+  function percent(share) {
+    if (share > 0 && share < 0.0005) return '<0.1%';
+    return (share * 100).toFixed(1) + '%';
   }
 
-  var gradient = 0;
-  function area(values, color, max, grid) {
-    var w = 300, h = 90, top = max || Math.max.apply(null, values.concat([1])) * 1.15;
-    var lines = grid ? [0.25, 0.5, 0.75].map(function (f) {
-      return '<line x1="0" x2="300" y1="' + h * f + '" y2="' + h * f + '" stroke="#fff" stroke-opacity=".07" vector-effect="non-scaling-stroke"/>';
-    }).join('') : '';
-    var open = '<svg viewBox="0 0 300 90" preserveAspectRatio="none">' + lines;
-    if (values.length < 2) return open + '</svg>';
+  function svg(path) { return '<svg viewBox="0 0 14 14"><path d="' + path + '"/></svg>'; }
+  function head(key, color, title, note) {
+    return '<div class="head" style="color:' + color + '"><span class="badge" style="background:' + color + '29">' + svg(PATHS[key]) + '</span>' +
+      title + '<span class="note">' + (note || '') + '</span></div>';
+  }
+  function card(html) { return '<div class="card">' + html + '</div>'; }
+  function figure(value, unit, main) {
+    return '<div class="figure' + (main ? ' main' : '') + '">' + value + (unit ? '<small>' + unit + '</small>' : '') + '</div>';
+  }
+  function meter(fraction, color) {
+    return '<div class="meter"><i style="width:' + clampFraction(fraction) * 100 + '%;background:' + color + '"></i></div>';
+  }
+  function trend(values, color, max) {
+    var top = max || Math.max.apply(null, values.concat([1])) * 1.15;
+    if (values.length < 2) return '<div class="grow tiny">走势积累中…</div>';
     var d = 'M' + values.map(function (v, i) {
-      return (i * w / (values.length - 1)).toFixed(1) + ',' + (h - 2 - Math.min(v, top) / top * (h - 6)).toFixed(1);
+      return (i * 300 / (values.length - 1)).toFixed(1) + ',' + (88 - Math.min(v, top) / top * 84).toFixed(1);
     }).join('L');
-    var id = 'g' + (gradient += 1);
-    return open + '<defs><linearGradient id="' + id + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + color +
-      '" stop-opacity=".38"/><stop offset="1" stop-color="' + color + '" stop-opacity="0"/></linearGradient></defs><path d="' + d +
-      'L300,90L0,90Z" fill="url(#' + id + ')"/><path d="' + d + '" fill="none" stroke="' + color +
-      '" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>';
+    return '<div class="grow"><svg viewBox="0 0 300 90" preserveAspectRatio="none"><path d="' + d + 'L300,90L0,90Z" fill="' + color +
+      '" fill-opacity=".14"/><path d="' + d + '" fill="none" stroke="' + color + '" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg></div>';
   }
 
-  function ring(percent, color, text, unit, name, note) {
-    var r = 47, length = 2 * Math.PI * r, filled = length * Math.max(0, Math.min(percent || 0, 100)) / 100;
-    var arc = filled > 0 ? '<circle cx="52" cy="52" r="47" fill="none" stroke="' + color + '" stroke-width="10" stroke-linecap="round" stroke-dasharray="' +
-      filled + ' ' + length + '" transform="rotate(-90 52 52)" style="filter:drop-shadow(0 0 6px ' + color + '88)"/>' : '';
-    return card('<svg viewBox="0 0 104 104" width="104" height="104"><circle cx="52" cy="52" r="47" fill="none" stroke="#fff" stroke-opacity=".08" stroke-width="10"/>' + arc +
-      '<text x="50%" y="50%" dy=".35em" text-anchor="middle" fill="#eef0f4" font-size="25" font-weight="600">' + text +
-      '<tspan font-size="12" fill="#8b90a0" dx="2">' + unit + '</tspan></text></svg><b style="color:' + color + ';font-size:13px">' + name +
-      '</b><span class="mut">' + note + '</span>', 'ring');
+  function icon(name, category) {
+    var data = icons[name];
+    if (data && /^[A-Za-z0-9+\/=]+$/.test(data)) return '<img class="icon" src="data:image/png;base64,' + data + '">';
+    var color = CATEGORY[category] || CATEGORY.app;
+    return '<span class="icon" style="background:' + color + '29;color:' + color + '">' + esc(name.charAt(0)) + '</span>';
+  }
+  function row(leading, name, value, fraction, color, extra) {
+    return '<div class="row' + (extra || '') + '">' + leading + '<div class="body"><div class="line"><span class="name">' + esc(name) +
+      '</span><span class="value">' + value + '</span></div>' + meter(fraction, color) + '</div></div>';
+  }
+  function list(rows, emptyText) {
+    return '<div class="list">' + (rows.join('') || '<div class="empty">' + emptyText + '</div>') + '</div>';
+  }
+  function fits(used) { return Math.max(1, Math.floor((logicalHeight - used) / 36)); }
+
+  function memoryFraction(s) { return s.memoryTotalBytes ? s.memoryUsedBytes / s.memoryTotalBytes : 0; }
+  function memoryTotal(s) { return s.memoryTotalBytes ? '/ ' + Math.round(s.memoryTotalBytes / 1073741824) + ' GB' : ''; }
+  function uptime(v) {
+    return has(v.uptimeSeconds) ? '已开机 ' + Math.floor(v.uptimeSeconds / 86400) + ' 天 ' + Math.floor(v.uptimeSeconds % 86400 / 3600) + ' 小时' : '';
   }
 
-  function bar(fraction, color) {
-    return '<div class="bar"><i style="width:' + Math.max(0, Math.min(fraction, 1)) * 100 + '%;background:' + color + '"></i></div>';
-  }
-
-  function agentRows(s, limit) {
-    if (!s.agents.length) return '<div class="item mut">没有在运行的会话</div>';
-    var seen = {};
-    s.agents.forEach(function (a) { var k = a.tool + a.project; seen[k] = (seen[k] || 0) + 1; });
-    return s.agents.slice(0, limit).map(function (a) {
-      var label = a.project;
-      if (seen[a.tool + a.project] > 1) {
-        label += ' · ' + (a.name || (has(a.ageSeconds) ? Math.round(a.ageSeconds / 60) + ' 分钟前启动' : a.tool));
-      }
-      return '<div class="item"><div class="row"><span>' + esc(label) + '</span><span class="' + (a.state === 'idle' ? 'mut' : esc(a.state)) + '">' +
-        esc(stateNames[a.state] || a.state) + '</span></div>' + bar(a.contextFraction || 0, C.ag) + '</div>';
-    }).join('');
-  }
-
-  function groupRows(groups, limit, value, text, color) {
-    var top = Math.max.apply(null, groups.map(value).concat([1]));
-    return groups.slice(0, limit).map(function (g) {
-      return '<div class="item' + (g.isOrphan ? ' orphan' : '') + '"><div class="row"><span>' + esc(g.name) + '</span><span class="mut">' +
-        text(g) + '</span></div>' + bar(value(g) / top, color) + '</div>';
-    }).join('');
-  }
-
-  function fits(used) { return Math.max(1, Math.floor((logicalHeight - used) / 34)); }
-
-  function clock(at) { var d = new Date(at); return two(d.getHours()) + ':' + two(d.getMinutes()); }
-
-  function memoryPercent(s) { return s.memoryTotalBytes ? s.memoryUsedBytes / s.memoryTotalBytes * 100 : 0; }
-
-  function home(s) {
-    var v = s.vitals, d = new Date(s.takenAt), down = rate(v.downBytesPerSecond), up = rate(v.upBytesPerSecond);
-    var uptime = has(v.uptimeSeconds) ? '已开机 ' + Math.floor(v.uptimeSeconds / 86400) + ' 天 ' + Math.floor(v.uptimeSeconds % 86400 / 3600) + ' 小时' : '';
-    var tokens = (has(s.todayTokens) ? '今日 ' + count(s.todayTokens).join(' ') + ' token' : '') +
-      (s.quota.fiveHour ? ' · 额度 ' + s.quota.fiveHour.usedPercentage + '%' : '');
-    return card('<div class="clock">' + clock(s.takenAt) + '</div><div style="font-size:17px;margin-top:8px">' + (d.getMonth() + 1) + ' 月 ' + d.getDate() +
-        ' 日 星期' + '日一二三四五六'[d.getDay()] + '</div><div class="mut" style="margin-top:6px">' + uptime + '</div>', 'span2 bare') +
-      ring(s.cpuLoad, C.cpu, round(s.cpuLoad), '%', 'CPU', has(v.totalWatts) ? '功耗 ' + v.totalWatts.toFixed(1) + ' W' : '') +
-      ring(v.gpuPercent, C.gpu, round(v.gpuPercent), '%', 'GPU', has(v.gpuWatts) ? '功耗 ' + v.gpuWatts.toFixed(1) + ' W' : '') +
-      ring(memoryPercent(s), C.mem, s.memoryTotalBytes ? gb(s.memoryUsedBytes) : '—', 'GB', '内存', s.memoryTotalBytes ? '共 ' + Math.round(s.memoryTotalBytes / 1073741824) + ' GB' : '') +
-      ring(v.cpuTemperature, C.temp, round(v.cpuTemperature), '°C', '温度', has(v.fanRPM) ? '风扇 ' + v.fanRPM + ' 转' : '') +
-      card(head('网络', C.net, '↓ <strong style="color:' + C.net + '">' + down[0] + '</strong> ' + down[1] + '　↑ <strong style="color:' + C.up + '">' + up[0] + '</strong> ' + up[1]) +
-        '<div class="grow" style="margin-top:8px">' + area(s.series.down, C.net, 0, true) + '</div>', 'span2') +
-      card(head('AGENT', C.ag, tokens) + agentRows(s, fits(282)), 'span2') +
-      card(head('占用最高', C.cpu, 'CPU') + groupRows(s.cpuGroups, fits(282), function (g) { return g.cpuPercent; },
-        function (g) { return Math.round(g.cpuPercent) + '%'; }, C.cpu), 'span2');
-  }
-
-  function curves(s) {
+  function overview(s) {
     var v = s.vitals, down = rate(v.downBytesPerSecond), up = rate(v.upBytesPerSecond);
-    function chart(title, color, value, unit, note, values, max) {
-      return card(head(title, color, note) + '<div class="big">' + value + '<small>' + unit + '</small></div><div class="grow">' + area(values, color, max, true) + '</div>');
-    }
-    return chart('处理器', C.cpu, round(s.cpuLoad), '%', '最近 10 分钟', s.series.cpu, 100) +
-      chart('内存', C.mem, s.memoryTotalBytes ? gb(s.memoryUsedBytes) : '—', s.memoryTotalBytes ? '/ ' + Math.round(s.memoryTotalBytes / 1073741824) + ' GB' : '', '', s.series.memory, s.memoryTotalBytes || 0) +
-      chart('网络', C.net, down[0], down[1] + ' 下行', '<span style="color:' + C.up + '">上行 ' + up.join(' ') + '</span>', s.series.down, 0) +
-      chart('温度', C.temp, round(v.cpuTemperature), '°C', has(v.fanRPM) ? '风扇 ' + v.fanRPM + ' 转' : '', s.series.temperature, 110);
+    return card(head('cpu', C.cpu, 'CPU', has(v.totalWatts) ? v.totalWatts.toFixed(1) + ' W' : '') + figure(round(s.cpuLoad), '%') + trend(s.series.cpu, C.cpu, 100)) +
+      card(head('mem', C.mem, '内存') + figure(s.memoryTotalBytes ? gb(s.memoryUsedBytes) : '—', memoryTotal(s)) + trend(s.series.memory, C.mem, s.memoryTotalBytes || 0)) +
+      card(head('gpu', C.gpu, 'GPU', has(v.gpuWatts) ? v.gpuWatts.toFixed(1) + ' W' : '') + figure(round(v.gpuPercent), '%') +
+        '<div style="margin-top:8px">' + meter((v.gpuPercent || 0) / 100, C.gpu) + '</div>') +
+      card(head('net', C.net, '网络') + figure(down[0], down[1] + ' ↓') + '<div class="sub">↑ ' + up.join(' ') + '</div>' + trend(s.series.down, C.net, 0)) +
+      card(head('disk', C.disk, '磁盘') + figure(has(v.diskFreeBytes) ? String(Math.round(v.diskFreeBytes / 1e9)) : '—', 'GB 可用') +
+        '<div class="sub">' + uptime(v) + '</div><div class="sub">' + (has(v.batteryPercent) ? '电量 ' + v.batteryPercent + '%' : '') + '</div>') +
+      card(head('sen', C.sen, '传感器', has(v.fanRPM) ? '风扇 ' + v.fanRPM + ' 转' : '') + figure(round(v.cpuTemperature), '°C') + trend(s.series.temperature, C.sen, 110));
   }
 
-  function agentsPage(s) {
-    var v = s.vitals, waiting = s.agents.filter(function (a) { return a.state === 'waiting'; }).length;
-    var total = has(s.todayTokens) ? count(s.todayTokens) : ['—', ''];
-    var peak = Math.max.apply(null, s.dailyTokens.concat([1]));
-    var bars = !s.dailyTokens.length ? '<div class="mut" style="height:64px;flex:none">账本还在统计…</div>' : '<div style="display:flex;align-items:flex-end;gap:4px;height:64px;flex:none">' + s.dailyTokens.map(function (n) {
-      return '<i style="flex:1;border-radius:3px 3px 0 0;background:' + (n ? C.ag : '#ffffff14') + ';height:' + Math.max(3, n / peak * 64) + 'px"></i>';
-    }).join('') + '</div>';
-    function line(name, color, values, text, max) {
-      return '<div class="line"><b style="color:' + color + '">' + name + '</b><div class="grow">' + area(values, color, max, false) + '</div><span>' + text + '</span></div>';
-    }
-    var down = rate(v.downBytesPerSecond);
-    var who = has(v.batteryPercent) ? '电量 ' + v.batteryPercent + '%' : '';
-    return card(head('AGENT', C.ag, waiting ? '<span class="waiting">' + waiting + ' 个在等你</span>' : '') +
-        '<div style="display:flex;align-items:baseline;gap:8px;margin-top:2px"><span style="font-size:48px;font-weight:600">' + total[0] +
-        '</span><span class="mut">' + total[1] + ' token · 今天</span></div>' + bars +
-        '<div class="h" style="margin:3px 0 4px"><span>近 14 天</span><span>今天</span></div>' + agentRows(s, fits(222))) +
-      card('<div style="display:flex;justify-content:space-between;align-items:baseline"><span style="font-size:46px;font-weight:200">' + clock(s.takenAt) +
-        '</span><span class="mut">' + who + '</span></div>' +
-        line('CPU', C.cpu, s.series.cpu, round(s.cpuLoad) + '%', 100) +
-        line('内存', C.mem, s.series.memory, s.memoryTotalBytes ? gb(s.memoryUsedBytes) + 'G' : '—', s.memoryTotalBytes || 0) +
-        line('网络', C.net, s.series.down, down[0] + down[1].charAt(0), 0) +
-        line('温度', C.temp, s.series.temperature, round(v.cpuTemperature) + '°', 110) +
-        '<div class="row mut" style="border-top:1px solid #ffffff12;padding-top:8px"><span>' +
-        (has(v.diskFreeBytes) ? '磁盘剩余 ' + Math.round(v.diskFreeBytes / 1e9) + ' GB' : '') + '</span></div>');
+  function ranking(key, color, title, groups, value, text) {
+    var top = Math.max.apply(null, groups.map(value).concat([1]));
+    return card(head(key, color, title) + list(groups.slice(0, fits(100)).map(function (g) {
+      return row(icon(g.name, g.category), g.name, text(g), value(g) / top, color, g.isOrphan ? ' orphan' : '');
+    }), '还没有数据'));
   }
 
-  function ranks(s) {
-    return card(head('CPU 排行', C.cpu, round(s.cpuLoad) + '%') + groupRows(s.cpuGroups, fits(90), function (g) { return g.cpuPercent; },
-        function (g) { return Math.round(g.cpuPercent) + '%'; }, C.cpu)) +
-      card(head('内存排行', C.mem, s.memoryTotalBytes ? gb(s.memoryUsedBytes) + ' GB' : '') + groupRows(s.memoryGroups, fits(90), function (g) { return g.memoryBytes; },
-        function (g) { return gb(g.memoryBytes) + ' GB'; }, C.mem));
+  function cpuPage(s) {
+    var v = s.vitals;
+    return card(head('cpu', C.cpu, 'CPU', '最近 10 分钟') + figure(round(s.cpuLoad), '%', true) +
+        '<div class="sub">' + [has(v.cpuTemperature) ? round(v.cpuTemperature) + ' °C' : '', has(v.totalWatts) ? v.totalWatts.toFixed(1) + ' W' : ''].filter(Boolean).join(' · ') + '</div>' +
+        trend(s.series.cpu, C.cpu, 100)) +
+      ranking('cpu', C.cpu, 'CPU 排行', s.cpuGroups, function (g) { return g.cpuPercent; }, function (g) { return Math.round(g.cpuPercent) + '%'; });
+  }
+
+  function memoryPage(s) {
+    return card(head('mem', C.mem, '内存', '最近 10 分钟') + figure(s.memoryTotalBytes ? gb(s.memoryUsedBytes) : '—', memoryTotal(s), true) +
+        '<div style="margin-top:6px">' + meter(memoryFraction(s), C.mem) + '</div>' + trend(s.series.memory, C.mem, s.memoryTotalBytes || 0)) +
+      ranking('mem', C.mem, '内存排行', s.memoryGroups, function (g) { return g.memoryBytes; }, function (g) { return gb(g.memoryBytes) + ' GB'; });
+  }
+
+  function energyCard(s, title, rows, emptyText, detail) {
+    var top = Math.max.apply(null, rows.map(function (r) { return r.index; }).concat([1]));
+    return card(head('bat', C.bat, title, '能耗指数 · 60 秒一档') + list(rows.slice(0, fits(100)).map(function (r) {
+      var index = r.index >= 100 ? r.index.toFixed(0) : r.index.toFixed(1);
+      return row('', r.name, '<small>' + detail(r) + '指数 ' + index + '</small>' + esc(percent(r.share)), r.index / top, C.bat);
+    }), emptyText));
+  }
+
+  function energyPage(s) {
+    var empty = '特权助手还没有读数';
+    return energyCard(s, '耗电排行 · 全部应用', s.energy ? s.energy.apps : [], empty, function () { return ''; }) +
+      energyCard(s, '耗电排行 · AI 助手', s.energy ? s.energy.agents : [], s.energy ? '没有在跑的 AI 助手' : empty,
+        function (r) { return r.processes + ' 个进程 · '; });
   }
 
   function left(at, now) {
@@ -213,37 +206,54 @@ var panel = (function () {
     if (minutes >= 60) return Math.floor(minutes / 60) + ' 小时 ' + minutes % 60 + ' 分后重置';
     return minutes + ' 分钟后重置';
   }
-
-  function quotaRing(name, window, now) {
-    var percent = window ? window.usedPercentage : 0;
-    var color = percent >= 80 ? '#ff6b5b' : C.ag;
-    var r = 47, length = 2 * Math.PI * r, filled = length * Math.min(percent, 100) / 100;
-    var arc = filled > 0 ? '<circle cx="52" cy="52" r="47" fill="none" stroke="' + color + '" stroke-width="10" stroke-linecap="round" stroke-dasharray="' +
-      filled + ' ' + length + '" transform="rotate(-90 52 52)"/>' : '';
-    return '<div class="quota"><svg viewBox="0 0 104 104" width="104" height="104"><circle cx="52" cy="52" r="47" fill="none" stroke="#fff" stroke-opacity=".08" stroke-width="10"/>' + arc +
-      '<text x="50%" y="50%" dy=".35em" text-anchor="middle" fill="#eef0f4" font-size="25" font-weight="600">' + (window ? percent : '—') +
-      '<tspan font-size="12" fill="#8b90a0" dx="2">%</tspan></text></svg><b style="font-size:13px">' + name + '</b><span class="sub">' +
-      (window && window.resetsAt ? left(window.resetsAt, now) : '暂无读数') + '</span></div>';
+  function quota(name, window, now) {
+    var used = window ? window.usedPercentage : 0;
+    return '<div style="margin-top:8px"><div class="line"><span class="sub">' + name + ' · ' +
+      (window && window.resetsAt ? left(window.resetsAt, now) : '暂无读数') + '</span><span class="value">' + (window ? used + '%' : '—') +
+      '</span></div>' + meter(used / 100, used >= 80 ? '#ff453a' : C.sen) + '</div>';
   }
 
-  function work(s) {
-    var services = s.services.slice(0, fits(60)).map(function (v) {
-      var idle = has(v.idleSeconds);
-      return '<div class="item"><div class="row"><span>' + esc(v.name + (v.project ? ' · ' + v.project : '')) + '</span><span style="color:' + C.up + '">' +
-        esc(v.ports.map(function (p) { return ':' + p; }).join(' ')) + '</span></div><div class="row sub"><span class="' + (idle ? 'waiting' : 'running') + '">' +
-        (idle ? '闲置 ' + Math.max(10, Math.round(v.idleSeconds / 60)) + ' 分钟' : '活跃') + '</span><span>' + Math.round(v.memoryBytes / 1048576) + ' MB</span></div></div>';
-    }).join('') || '<div class="item mut">没有在跑的开发服务</div>';
+  function agentsPage(s) {
+    var total = has(s.todayTokens) ? count(s.todayTokens) : ['—', ''];
+    var peak = Math.max.apply(null, s.dailyTokens.concat([1]));
+    var bars = '<div class="grow" style="display:flex;align-items:flex-end;gap:3px">' + s.dailyTokens.map(function (n) {
+      return '<i style="flex:1;border-radius:2px 2px 0 0;background:' + (n ? C.mem : '#27272b') + ';height:' + Math.max(3, n / peak * 100) + '%"></i>';
+    }).join('') + '</div>';
+    var seen = {};
+    s.agents.forEach(function (a) { var k = a.tool + a.project; seen[k] = (seen[k] || 0) + 1; });
+    var rows = s.agents.slice(0, fits(100)).map(function (a) {
+      var label = a.project;
+      if (seen[a.tool + a.project] > 1) {
+        label += ' · ' + (a.name || (has(a.ageSeconds) ? Math.round(a.ageSeconds / 60) + ' 分钟前启动' : a.tool));
+      }
+      var color = stateColors[a.state];
+      var chip = '<span class="chip"' + (color ? ' style="color:' + color + ';background:' + color + '29"' : '') + '>' + esc(stateNames[a.state] || a.state) + '</span>';
+      var context = has(a.contextFraction) ? '<small>' + Math.round(a.contextFraction * 100) + '%</small>' : '';
+      return row('', label, context + chip, a.contextFraction || 0, C.mem);
+    });
+    return card(head('agent', C.mem, '今日 token', '近 14 天') + figure(total[0], total[1], true) +
+        (s.dailyTokens.length ? bars : '<div class="grow tiny">账本还在统计…</div>') +
+        quota('5 小时', s.quota.fiveHour, s.takenAt) + quota('7 天', s.quota.sevenDay, s.takenAt)) +
+      card(head('agent', C.mem, '会话', '进度条 = 上下文占用') + list(rows, '没有在运行的会话'));
+  }
+
+  function projectsPage(s) {
     var top = Math.max.apply(null, s.projects.map(function (p) { return p.tokens; }).concat([1]));
-    var projects = s.projects.slice(0, Math.max(1, Math.floor((logicalHeight - 96) / 44))).map(function (p) {
-      var tokens = p.tokens ? count(p.tokens).join(' ') : '—';
-      var load = p.memoryBytes ? 'CPU ' + Math.round(p.cpuPercent) + '% · ' + gb(p.memoryBytes) + ' GB' : '没有归到的进程';
-      return '<div class="item"><div class="row"><span>' + esc(p.name) + '</span><span>' + tokens + '</span></div><div class="sub">' + load + '</div>' +
-        bar(p.tokens / top, C.ag) + '</div>';
-    }).join('') || '<div class="item mut">今天还没有项目数据</div>';
-    return card(head('CLAUDE 额度', C.ag, '') + quotaRing('5 小时', s.quota.fiveHour, s.takenAt) + quotaRing('7 天', s.quota.sevenDay, s.takenAt)) +
-      card(head('开发服务', C.up, s.services.length + ' 个') + services) +
-      card(head('项目', C.gpu, '今日 token') + projects);
+    var projects = s.projects.slice(0, fits(100)).map(function (p) {
+      var load = p.memoryBytes ? '<small>CPU ' + Math.round(p.cpuPercent) + '% · ' + gb(p.memoryBytes) + ' GB</small>' : '';
+      return row(icon(p.name, 'project'), p.name, load + (p.tokens ? count(p.tokens).join(' ') : '—'), p.tokens / top, C.proj);
+    });
+    var services = s.services.slice(0, fits(100)).map(function (v) {
+      var idle = has(v.idleSeconds);
+      return row('', v.name + (v.project ? ' · ' + v.project : ''), '<small>' +
+        (idle ? '闲置 ' + Math.max(10, Math.round(v.idleSeconds / 60)) + ' 分钟' : '活跃') + ' · ' + Math.round(v.memoryBytes / 1048576) + ' MB</small>' +
+        esc(v.ports.map(function (p) { return ':' + p; }).join(' ')), 0, C.net);
+    });
+    return card(head('proj', C.proj, '项目', '今日 token') + list(projects, '今天还没有项目数据')) +
+      card(head('net', C.net, '开发服务', s.services.length + ' 个') + list(services, '没有在跑的开发服务'));
   }
+
+  var PAGES = [overview, cpuPage, memoryPage, energyPage, agentsPage, projectsPage];
 
   function fit() {
     var scale = Math.min(window.innerWidth / 936, window.innerHeight / 432);
@@ -254,13 +264,21 @@ var panel = (function () {
     root.style.transform = 'scale(' + scale + ')';
   }
 
-  var last = null;
+  function highlight() {
+    var pages = $('pages');
+    var index = pages.clientWidth ? Math.round(pages.scrollLeft / pages.clientWidth) : 0;
+    Array.prototype.forEach.call($('tabs').children, function (button, i) {
+      button.className = i === index ? 'on' : '';
+      button.style.setProperty('--tint', TABS[i][2]);
+      button.style.setProperty('--tint-bg', TABS[i][2] + '29');
+    });
+  }
 
   function update(view) {
     last = view;
     var s = view.snapshot;
-    // 旧版 Mac 的快照没有仪表字段。
-    var old = s && !s.services;
+    // 旧版 Mac 的快照缺字段。
+    var old = s && (!s.services || s.cpuGroups.some(function (g) { return !g.category; }));
     var hints = {
       unpaired: '还没有配对。\n在 Mac 的 Pulse 设置「通用」里打开「副屏」,再点左下角扫码或粘贴配对码。',
       upgrade: 'Mac 上的 Pulse 版本更新了,请升级副屏应用。'
@@ -274,29 +292,33 @@ var panel = (function () {
     $('hint').textContent = hint || '';
     $('hint').style.display = hint ? 'flex' : 'none';
     $('pages').style.display = hint ? 'none' : 'flex';
-    $('dots').style.visibility = hint ? 'hidden' : 'visible';
+    $('tabs').style.visibility = hint ? 'hidden' : 'visible';
     var stale = view.status !== 'ok';
     $('pages').className = stale ? 'stale' : '';
-    var time = s ? new Date(s.takenAt).toLocaleTimeString('zh-CN', { hour12: false }) : '';
-    var problem = { offline: '连不上', unauthorized: '配对已失效,请重新扫码', connecting: '连接中' }[view.status];
-    $('state').textContent = problem ? problem + (time ? ' · 数据停在 ' + time : '') : time;
+    var time = s ? new Date(s.takenAt).toLocaleTimeString('zh-CN', { hour12: false, hour: '2-digit', minute: '2-digit' }) : '';
+    var problem = { offline: '连不上', unauthorized: '配对已失效', connecting: '连接中' }[view.status];
+    $('state').textContent = problem ? problem + (time ? ' · 停在 ' + time : '') : time;
     $('state').className = stale ? 'bad' : '';
     if (s && !hint) {
-      $('p0').innerHTML = home(s);
-      $('p1').innerHTML = curves(s);
-      $('p2').innerHTML = agentsPage(s);
-      $('p3').innerHTML = work(s);
-      $('p4').innerHTML = ranks(s);
+      PAGES.forEach(function (draw, i) { $('pages').children[i].innerHTML = draw(s); });
     }
+    highlight();
   }
 
-  $('pages').addEventListener('scroll', function () {
-    var index = Math.round(this.scrollLeft / this.clientWidth);
-    Array.prototype.forEach.call($('dots').children, function (dot, i) { dot.className = i === index ? 'on' : ''; });
+  TABS.forEach(function (tab, i) {
+    var button = document.createElement('button');
+    button.innerHTML = svg(PATHS[tab[1]]) + tab[0];
+    button.onclick = function () { $('pages').scrollTo({ left: i * $('pages').clientWidth, behavior: 'smooth' }); };
+    $('tabs').appendChild(button);
   });
+  $('pages').addEventListener('scroll', highlight);
   window.addEventListener('resize', function () { fit(); if (last) update(last); });
   fit();
-  return { update: update };
+  highlight();
+  return {
+    update: update,
+    setIcons: function (next) { icons = next || {}; if (last) update(last); }
+  };
 })();
 </script>
 </body>

@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
+import android.util.Log
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
@@ -21,6 +22,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import dev.local.remotelink.client.DialException
+import dev.local.remotelink.core.Pairing
 import dev.local.remotelink.core.PairingCode
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -37,6 +39,9 @@ class MainActivity : ComponentActivity() {
     private var pageReady = false
     private var view = JSONObject().put("status", "unpaired")
     private var polling: Job? = null
+    private var icons = JSONObject()
+    /** 上一次取图标时榜上的组名;榜单没换就不再取。 */
+    private var iconNames = emptySet<String>()
 
     private val scan = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val code = result.data?.getStringExtra(ScanActivity.EXTRA_CODE) ?: return@registerForActivityResult
@@ -79,6 +84,7 @@ class MainActivity : ComponentActivity() {
             override fun onPageFinished(page: WebView?, url: String?) {
                 pageReady = true
                 render()
+                showIcons()
             }
         }
         web.addJavascriptInterface(Shell(), "Shell")
@@ -116,6 +122,9 @@ class MainActivity : ComponentActivity() {
     private fun restart() {
         polling?.cancel()
         screen = ScreenPolicy()
+        icons = JSONObject()
+        iconNames = emptySet()
+        showIcons()
         keepScreenOn(true)
         view = JSONObject().put("status", if (pairings.current == null) "unpaired" else "connecting")
         render()
@@ -144,6 +153,7 @@ class MainActivity : ComponentActivity() {
                 }
                 if (next != pairings) save(next)
                 view = JSONObject().put("status", "ok").put("snapshot", snapshot)
+                refreshIcons(next.current?.pairing ?: mac.pairing, snapshot)
             }
         } catch (error: DialException) {
             fail(if (error is DialException.Unauthorized) "unauthorized" else "offline")
@@ -152,6 +162,30 @@ class MainActivity : ComponentActivity() {
         }
         keepScreenOn(screen.keepOn(SystemClock.elapsedRealtime()))
         render()
+    }
+
+    /** 图标只是点缀:取不到就用首字色块,下一轮榜单变了再试 */
+    private suspend fun refreshIcons(pairing: Pairing, snapshot: JSONObject) {
+        val names = listOf("cpuGroups", "memoryGroups").flatMap { key ->
+            val groups = snapshot.optJSONArray(key)
+            (0 until (groups?.length() ?: 0)).mapNotNull { groups?.optJSONObject(it) }
+                .filter { it.optString("category") == "app" }
+                .map { it.optString("name") }
+        }.toSet()
+        if (iconNames.containsAll(names)) return
+        try {
+            icons = JSONObject(client.fetch(pairing, SnapshotClient.ICONS).value)
+            iconNames = names
+            showIcons()
+        } catch (error: DialException) {
+            Log.w(TAG, "图标没取到", error)
+        } catch (error: JSONException) {
+            Log.w(TAG, "图标认不出", error)
+        }
+    }
+
+    private fun showIcons() {
+        if (pageReady) web.evaluateJavascript("panel.setIcons($icons)", null)
     }
 
     /** 保留上一次的读数,页面标成过时 */
@@ -223,6 +257,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private companion object {
+        const val TAG = "PulsePanel"
         const val KEY = "pairings"
         const val PROTOCOL = 1
         const val INTERVAL_MS = 5_000L

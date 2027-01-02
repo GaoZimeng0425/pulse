@@ -8,6 +8,8 @@ import RemoteLinkHost
 /// 主线程与监听队列之间的交接:最新快照,以及最近一次被取走的时刻。
 struct PhoneViewMailbox {
     var snapshot: Data?
+    /// 组名 → base64 PNG 的 JSON。
+    var icons: Data?
     var servedAt: Date?
 }
 
@@ -37,6 +39,10 @@ final class PhoneViewFeature: MonitorFeature {
     @ObservationIgnored private let readAgents: () -> (AgentSnapshot, [AgentDailyUsageRow])
     @ObservationIgnored private let readVitals: () -> PhoneViewVitals
     @ObservationIgnored private let readWork: () -> ([DevServerStatus], [AgentProjectUsageRow])
+    @ObservationIgnored private let readEnergy: () -> PhoneViewEnergy?
+    @ObservationIgnored private let readIcon: (String) -> Data?
+    /// bundle 路径 → base64;每个应用只画一次。
+    @ObservationIgnored private var iconCache: [String: String] = [:]
     @ObservationIgnored private var series = PhoneViewSeries()
     @ObservationIgnored private var observation: Task<Void, Never>?
     /// 启停串成一条链:连点开关时按点击顺序生效。
@@ -50,7 +56,9 @@ final class PhoneViewFeature: MonitorFeature {
         instanceID: String,
         readAgents: @escaping () -> (AgentSnapshot, [AgentDailyUsageRow]),
         readVitals: @escaping () -> PhoneViewVitals = { PhoneViewVitals() },
-        readWork: @escaping () -> ([DevServerStatus], [AgentProjectUsageRow]) = { ([], []) }
+        readWork: @escaping () -> ([DevServerStatus], [AgentProjectUsageRow]) = { ([], []) },
+        readEnergy: @escaping () -> PhoneViewEnergy? = { nil },
+        readIcon: @escaping (String) -> Data? = { _ in nil }
     ) {
         self.link = link
         self.snapshot = snapshot
@@ -59,6 +67,8 @@ final class PhoneViewFeature: MonitorFeature {
         self.readAgents = readAgents
         self.readVitals = readVitals
         self.readWork = readWork
+        self.readEnergy = readEnergy
+        self.readIcon = readIcon
         isEnabled = loadEnabled()
     }
 
@@ -126,13 +136,30 @@ final class PhoneViewFeature: MonitorFeature {
                 totals: usage.map { ($0.day, $0.totalTokens) }, days: 14
             ),
             devServers: devServers,
-            projectTokens: PhoneViewWork.todayTokens(rows: projectRows.map { ($0.day, $0.project, $0.totalTokens) })
+            projectTokens: PhoneViewWork.todayTokens(rows: projectRows.map { ($0.day, $0.project, $0.totalTokens) }),
+            energy: readEnergy()
         )
         do {
             let data = try next.encoded()
-            snapshot.withLock { $0.snapshot = data }
+            let icons = try JSONEncoder().encode(icons(for: next, groups: context.groups))
+            snapshot.withLock {
+                $0.snapshot = data
+                $0.icons = icons
+            }
         } catch {
             LogService.error("副屏快照编码失败:\(error)", category: "PhoneView")
+        }
+    }
+
+    /// 只带上榜的 App 组。
+    private func icons(for next: PhoneViewSnapshot, groups: [ProcessGroup]) -> [String: String] {
+        let listed = Set((next.cpuGroups + next.memoryGroups).map(\.name))
+        return groups.reduce(into: [:]) { result, group in
+            guard listed.contains(group.name), let path = group.bundlePath else { return }
+            if iconCache[path] == nil {
+                iconCache[path] = readIcon(path)?.base64EncodedString()
+            }
+            result[group.name] = iconCache[path]
         }
     }
 

@@ -143,6 +143,7 @@
 		825213350A0843605DB5B2F5 /* IconSizeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 94A72B0FB2F55DD0F6233715 /* IconSizeTests.swift */; };
 		8328544835522E8F1A0BDCF7 /* ProcessDrilldownView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8434AD3F303A7E024D2887D /* ProcessDrilldownView.swift */; };
 		848B3618CDF4F547B6619433 /* StripChartView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EBB4FA4027487EAA178DE6EC /* StripChartView.swift */; };
+		86224F27ADD578B5BD89FEE5 /* PhoneViewIcon.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DBD003EFB185E7E7746A340 /* PhoneViewIcon.swift */; };
 		868B2FB599B4548C7FEB517B /* EnergyImpactTable.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0148962B15C35DBD46696E1 /* EnergyImpactTable.swift */; };
 		89F5E5931E2250F60A9FCA0B /* ContainerCardViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 578B06925AAA893C922D03BC /* ContainerCardViews.swift */; };
 		8BDCC1FD5A8A1D0FA8E1BAD4 /* AlertNotification.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05102129BE186A01609E2D26 /* AlertNotification.swift */; };
@@ -378,6 +379,7 @@
 		59E8C9C533F4F51112D551A2 /* AppAudioSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppAudioSupport.swift; sourceTree = "<group>"; };
 		5A686C29DAEAD2AC1D94E833 /* HistoryFeatureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryFeatureTests.swift; sourceTree = "<group>"; };
 		5D074B7F60170564351BEE7F /* MenuBarBadgeDisplayModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBarBadgeDisplayModelTests.swift; sourceTree = "<group>"; };
+		5DBD003EFB185E7E7746A340 /* PhoneViewIcon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneViewIcon.swift; sourceTree = "<group>"; };
 		5E7F860EECC5F68388BB8FC6 /* AlertSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlertSettingsView.swift; sourceTree = "<group>"; };
 		607B205CBD1C5DFC1F58E246 /* UninstallModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UninstallModelTests.swift; sourceTree = "<group>"; };
 		614CDDAE340894E028545198 /* SoundCardViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundCardViews.swift; sourceTree = "<group>"; };
@@ -742,6 +744,7 @@
 				CF6813960D12A83141B88F0F /* NemoNotchToastSender.swift */,
 				35DEE559EA3973593D52217F /* NettopSource.swift */,
 				23CEC39FCC8CC2FDE38BBAF7 /* NetworkSensor.swift */,
+				5DBD003EFB185E7E7746A340 /* PhoneViewIcon.swift */,
 				578C0CCC31CD5C067E4BEC96 /* PhoneViewListener.swift */,
 				A311BFB8099AF93518F47C9B /* ProcArgsParser.swift */,
 				8C8F6183161961D4CEE6C196 /* SessionGitStatusReader.swift */,
@@ -1259,6 +1262,7 @@
 				5C50195499CD0434F9BB20CB /* OverviewCards.swift in Sources */,
 				793FED693BFB62064DA0DE63 /* PageHeader.swift in Sources */,
 				B7F386166C7DCA8C7DA788F8 /* PhoneViewFeature.swift in Sources */,
+				86224F27ADD578B5BD89FEE5 /* PhoneViewIcon.swift in Sources */,
 				CDD7BF476FDFC487F7F383FC /* PhoneViewListener.swift in Sources */,
 				B25DB9C1D14682B3EF24FA55 /* PhoneViewSettingsSection.swift in Sources */,
 				53ABDB008BB23CFB289F450E /* PillTabBar.swift in Sources */,

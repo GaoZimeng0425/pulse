@@ -14,6 +14,8 @@ public struct PhoneViewSnapshot: Codable, Equatable, Sendable {
         public let memoryBytes: UInt64
         public let processCount: Int
         public let isOrphan: Bool
+        /// GroupCategory 原值;非 App 组靠它上色。
+        public let category: String
     }
 
     public struct Agent: Codable, Equatable, Sendable {
@@ -47,6 +49,8 @@ public struct PhoneViewSnapshot: Codable, Equatable, Sendable {
     public let quota: PhoneViewWork.Quota
     public let services: [PhoneViewWork.Service]
     public let projects: [PhoneViewWork.Project]
+    /// 特权助手没装或还没读到时缺省。
+    public let energy: PhoneViewEnergy?
 
     public static func make(
         takenAt: Date,
@@ -60,7 +64,8 @@ public struct PhoneViewSnapshot: Codable, Equatable, Sendable {
         series: PhoneViewSeries = PhoneViewSeries(),
         dailyTokens: [Int] = [],
         devServers: [DevServerStatus] = [],
-        projectTokens: [String: Int] = [:]
+        projectTokens: [String: Int] = [:],
+        energy: PhoneViewEnergy? = nil
     ) -> PhoneViewSnapshot {
         func rows(_ ranked: [ProcessGroup]) -> [Group] {
             ranked.prefix(rowLimit).map {
@@ -69,7 +74,8 @@ public struct PhoneViewSnapshot: Codable, Equatable, Sendable {
                     cpuPercent: $0.cpuPercent,
                     memoryBytes: $0.memoryBytes,
                     processCount: $0.processes.count,
-                    isOrphan: $0.category == .orphan
+                    isOrphan: $0.category == .orphan,
+                    category: $0.category.rawValue
                 )
             }
         }
@@ -89,7 +95,8 @@ public struct PhoneViewSnapshot: Codable, Equatable, Sendable {
             dailyTokens: dailyTokens,
             quota: PhoneViewWork.quota(agents.usage, now: takenAt),
             services: PhoneViewWork.services(devServers, groups: groups),
-            projects: PhoneViewWork.projects(groups: groups, tokens: projectTokens)
+            projects: PhoneViewWork.projects(groups: groups, tokens: projectTokens),
+            energy: energy
         )
     }
 
@@ -197,9 +204,15 @@ public enum PhoneViewHTTP {
     }
 
     /// 路由。令牌与来源由监听侧先过 remote-link 的 Gate。
-    public static func respond(to request: Request, snapshot: Data?) -> Response {
-        guard request.method == "GET", request.path == "/v1/snapshot" else { return .error(404, "not_found") }
-        guard let snapshot else { return .error(503, "not_ready") }
-        return Response(status: 200, body: snapshot)
+    public static func respond(to request: Request, snapshot: Data?, icons: Data? = nil) -> Response {
+        guard request.method == "GET" else { return .error(404, "not_found") }
+        let body: Data? = switch request.path {
+        case "/v1/snapshot": snapshot
+        case "/v1/icons": icons
+        default: nil
+        }
+        guard ["/v1/snapshot", "/v1/icons"].contains(request.path) else { return .error(404, "not_found") }
+        guard let body else { return .error(503, "not_ready") }
+        return Response(status: 200, body: body)
     }
 }

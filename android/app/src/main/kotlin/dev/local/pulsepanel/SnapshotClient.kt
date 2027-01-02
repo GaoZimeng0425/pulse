@@ -16,14 +16,14 @@ import kotlinx.coroutines.runInterruptible
 
 /** 取一次快照。GET 没有副作用,几个地址可以同时试 */
 class SnapshotClient(private val dialer: Dialer = Dialer()) {
-    suspend fun fetch(pairing: Pairing): Reached<String> =
+    suspend fun fetch(pairing: Pairing, path: String = SNAPSHOT): Reached<String> =
         dialer.firstReachable(pairing.endpoints) { endpoint ->
-            runInterruptible(Dispatchers.IO) { get(endpoint, pairing.token) }
+            runInterruptible(Dispatchers.IO) { get(endpoint, pairing.token, path) }
         }
 
-    private fun get(endpoint: Endpoint, token: String): String {
+    private fun get(endpoint: Endpoint, token: String, path: String): String {
         // 直连,不走系统代理:代理到不了对端。
-        val connection = URL("http://$endpoint/v1/snapshot").openConnection(Proxy.NO_PROXY) as HttpURLConnection
+        val connection = URL("http://$endpoint$path").openConnection(Proxy.NO_PROXY) as HttpURLConnection
         try {
             connection.connectTimeout = TIMEOUT_MS
             connection.readTimeout = TIMEOUT_MS
@@ -49,8 +49,11 @@ class SnapshotClient(private val dialer: Dialer = Dialer()) {
         }
     }
 
-    private companion object {
-        const val TIMEOUT_MS = 4_000
-        const val MAX_BODY = 512 * 1024
+    companion object {
+        const val SNAPSHOT = "/v1/snapshot"
+        const val ICONS = "/v1/icons"
+
+        private const val TIMEOUT_MS = 4_000
+        private const val MAX_BODY = 512 * 1024
     }
 }
