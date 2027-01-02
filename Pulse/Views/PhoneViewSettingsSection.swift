@@ -2,7 +2,8 @@ import CoreImage.CIFilterBuiltins
 import SwiftUI
 
 /// 通用设置里的「副屏」节(phone-view/01)。页面规格:开关 + 明文提示;开着时依次是
-/// 监听状态、配对二维码(边长 180,最近邻放大保持方块锐利)、重新生成令牌。
+/// 监听状态、配对二维码(边长 180,最近邻放大保持方块锐利)、重新生成令牌、
+/// Claude 状态开关(开关 + 一句说明,失败时多一句原因)。
 struct PhoneViewSettingsSection: View {
     let feature: PhoneViewFeature
 
@@ -26,6 +27,14 @@ struct PhoneViewSettingsSection: View {
                     Button("重新生成令牌") { feature.regenerateToken() }
                 }
                 note("重新生成后,以前扫过码的设备需要重新扫码。")
+                Toggle("显示 Claude 正在做什么", isOn: Binding(
+                    get: { feature.showsActivity },
+                    set: { feature.setShowsActivity($0) }
+                ))
+                note("开启会在 ~/.claude/settings.json 里添加状态钩子(原文件另存为 .pulse-backup),关掉即删除。只传状态词,不传命令和文件内容。")
+                if let problem = feature.activityError {
+                    note(problem)
+                }
             }
         }
     }

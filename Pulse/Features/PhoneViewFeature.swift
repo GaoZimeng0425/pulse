@@ -22,6 +22,7 @@ typealias PhoneViewSnapshotBox = OSAllocatedUnfairLock<PhoneViewMailbox>
 @Observable
 final class PhoneViewFeature: MonitorFeature {
     static let enabledStorageKey = "phoneView.enabled"
+    static let activityStorageKey = "phoneView.claudeActivity"
     /// 避开 RemoteSync 的 57290。
     static let port = 57292
     static let instanceStorageKey = "phoneView.instanceID"
@@ -29,6 +30,10 @@ final class PhoneViewFeature: MonitorFeature {
     private static let viewerTimeout: TimeInterval = 15
 
     private(set) var isEnabled: Bool
+    /// 是否在 Claude Code 里装了状态钩子。
+    private(set) var showsActivity: Bool
+    /// 装 / 卸钩子失败时给设置页的一句话。
+    private(set) var activityError: String?
     private(set) var statusText = "未开启"
     /// 配对码文字(含令牌);只在监听中非 nil。
     private(set) var pairingCode: String?
@@ -49,6 +54,9 @@ final class PhoneViewFeature: MonitorFeature {
     @ObservationIgnored private let readDetails: () async -> PhoneViewDetails?
     /// 慢数据最近一次开算的时刻。
     @ObservationIgnored private var detailsAt: Date?
+    @ObservationIgnored private let persistActivity: (Bool) -> Void
+    @ObservationIgnored private let installActivity: (Bool) throws -> Void
+    @ObservationIgnored private let readActivities: () -> [String: ClaudeActivity]
     @ObservationIgnored private var series = PhoneViewSeries()
     @ObservationIgnored private var observation: Task<Void, Never>?
     /// 启停串成一条链:连点开关时按点击顺序生效。
@@ -67,7 +75,11 @@ final class PhoneViewFeature: MonitorFeature {
         readIcon: @escaping (String) -> Data? = { _ in nil },
         readCards: @escaping () -> [PhoneViewCard] = { [] },
         readUsage: @escaping ([AgentDailyUsageRow]) -> PhoneViewUsage? = { _ in nil },
-        readDetails: @escaping () async -> PhoneViewDetails? = { nil }
+        readDetails: @escaping () async -> PhoneViewDetails? = { nil },
+        loadActivity: () -> Bool = { false },
+        persistActivity: @escaping (Bool) -> Void = { _ in },
+        installActivity: @escaping (Bool) throws -> Void = { _ in },
+        readActivities: @escaping () -> [String: ClaudeActivity] = { [:] }
     ) {
         self.link = link
         self.snapshot = snapshot
@@ -81,6 +93,10 @@ final class PhoneViewFeature: MonitorFeature {
         self.readCards = readCards
         self.readUsage = readUsage
         self.readDetails = readDetails
+        self.persistActivity = persistActivity
+        self.installActivity = installActivity
+        self.readActivities = readActivities
+        showsActivity = loadActivity()
         isEnabled = loadEnabled()
     }
 
@@ -106,6 +122,18 @@ final class PhoneViewFeature: MonitorFeature {
         isEnabled = enabled
         persistEnabled(enabled)
         apply()
+    }
+
+    func setShowsActivity(_ shows: Bool) {
+        do {
+            try installActivity(shows)
+            showsActivity = shows
+            persistActivity(shows)
+            activityError = nil
+        } catch {
+            LogService.error("Claude 状态钩子改写失败:\(error)", category: "PhoneView")
+            activityError = "改不动 ~/.claude/settings.json,请检查它是不是合法的 JSON"
+        }
     }
 
     /// 换令牌:以前扫过码的设备全部失效。
@@ -152,7 +180,8 @@ final class PhoneViewFeature: MonitorFeature {
             projectTokens: PhoneViewWork.todayTokens(rows: projectRows.map { ($0.day, $0.project, $0.totalTokens) }),
             energy: readEnergy(),
             cards: readCards(),
-            usage: readUsage(usage)
+            usage: readUsage(usage),
+            activities: showsActivity ? readActivities() : [:]
         )
         do {
             let data = try next.encoded()

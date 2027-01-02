@@ -26,6 +26,8 @@ public struct PhoneViewSnapshot: Codable, Equatable, Sendable {
         public let state: String
         public let ageSeconds: Double?
         public let contextFraction: Double?
+        /// ClaudeActivity 的状态词;没开钩子或没有事件时缺省。
+        public let activity: String?
     }
 
     public let protocolVersion: Int
@@ -69,7 +71,8 @@ public struct PhoneViewSnapshot: Codable, Equatable, Sendable {
         projectTokens: [String: Int] = [:],
         energy: PhoneViewEnergy? = nil,
         cards: [PhoneViewCard] = [],
-        usage: PhoneViewUsage? = nil
+        usage: PhoneViewUsage? = nil,
+        activities: [String: ClaudeActivity] = [:]
     ) -> PhoneViewSnapshot {
         func rows(_ ranked: [ProcessGroup]) -> [Group] {
             ranked.prefix(rowLimit).map {
@@ -92,7 +95,7 @@ public struct PhoneViewSnapshot: Codable, Equatable, Sendable {
             memoryTotalBytes: memory?.totalBytes,
             cpuGroups: rows(Leaderboard.ranked(groups, by: \.cpuPercent, id: \.id)),
             memoryGroups: rows(Leaderboard.ranked(groups, by: \.memoryBytes, id: \.id)),
-            agents: agentRows(agents),
+            agents: agentRows(agents, activities: activities, now: takenAt),
             todayTokens: todayTokens,
             vitals: vitals,
             series: series.columns,
@@ -107,25 +110,32 @@ public struct PhoneViewSnapshot: Codable, Equatable, Sendable {
     }
 
     /// 等你处理的排最前,其次在忙;同档保持来源里的顺序。
-    private static func agentRows(_ snapshot: AgentSnapshot) -> [Agent] {
-        let claude = snapshot.claudeSessions.map {
-            Agent(
-                tool: "Claude", project: $0.projectName, name: $0.name,
-                state: $0.status?.lowercased() ?? "idle",
-                ageSeconds: $0.ageSeconds, contextFraction: $0.contextFraction
+    private static func agentRows(
+        _ snapshot: AgentSnapshot, activities: [String: ClaudeActivity], now: Date
+    ) -> [Agent] {
+        let claude = snapshot.claudeSessions.map { session in
+            let shown = ClaudeActivity.resolve(
+                status: session.status?.lowercased() ?? "idle",
+                activity: activities[session.sessionId], now: now
+            )
+            return Agent(
+                tool: "Claude", project: session.projectName, name: session.name,
+                state: shown.state,
+                ageSeconds: session.ageSeconds, contextFraction: session.contextFraction,
+                activity: shown.activity
             )
         }
         // ZCode 只有"还有没有活跃 agent",结束的会话不上屏。
         let zcode = snapshot.zcodeSessions.filter { $0.activeAgents > 0 }.map {
             Agent(
                 tool: "ZCode", project: $0.workspaceName ?? "ZCode", name: nil,
-                state: "busy", ageSeconds: nil, contextFraction: nil
+                state: "busy", ageSeconds: nil, contextFraction: nil, activity: nil
             )
         }
         let openCode = snapshot.opencodeSessions.map {
             Agent(
                 tool: "OpenCode", project: $0.projectName, name: nil,
-                state: "running", ageSeconds: $0.ageSeconds, contextFraction: nil
+                state: "running", ageSeconds: $0.ageSeconds, contextFraction: nil, activity: nil
             )
         }
         let order = ["waiting": 0, "busy": 1]
