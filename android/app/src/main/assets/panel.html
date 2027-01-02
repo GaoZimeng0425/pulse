@@ -234,9 +234,9 @@ var panel = (function () {
         (idle ? '闲置 ' + Math.max(10, Math.round(v.idleSeconds / 60)) + ' 分钟' : '活跃') + '</span><span>' + Math.round(v.memoryBytes / 1048576) + ' MB</span></div></div>';
     }).join('') || '<div class="item mut">没有在跑的开发服务</div>';
     var top = Math.max.apply(null, s.projects.map(function (p) { return p.tokens; }).concat([1]));
-    var projects = s.projects.slice(0, Math.max(1, Math.floor((logicalHeight - 60) / 44))).map(function (p) {
+    var projects = s.projects.slice(0, Math.max(1, Math.floor((logicalHeight - 96) / 44))).map(function (p) {
       var tokens = p.tokens ? count(p.tokens).join(' ') : '—';
-      var load = p.memoryBytes ? 'CPU ' + Math.round(p.cpuPercent) + '% · ' + gb(p.memoryBytes) + ' GB' : '没有进程在跑';
+      var load = p.memoryBytes ? 'CPU ' + Math.round(p.cpuPercent) + '% · ' + gb(p.memoryBytes) + ' GB' : '没有归到的进程';
       return '<div class="item"><div class="row"><span>' + esc(p.name) + '</span><span>' + tokens + '</span></div><div class="sub">' + load + '</div>' +
         bar(p.tokens / top, C.ag) + '</div>';
     }).join('') || '<div class="item mut">今天还没有项目数据</div>';
