@@ -145,8 +145,13 @@ var panel = (function () {
     ['智能体', 'agent', C.mem], ['用量', 'chart', C.mem], ['历史', 'history', C.net], ['项目', 'proj', C.proj]];
   // 没人碰这么久开始自动翻页;翻页间隔。
   var IDLE_MS = 180000, ROTATE_MS = 20000;
-  var stateNames = { waiting: '等你', busy: '在忙', idle: '空闲', running: '运行中', shell: 'Shell' };
-  var stateColors = { waiting: C.disk, busy: C.bat, running: C.bat };
+  var stateNames = { waiting: '等你', busy: '在忙', idle: '空闲', running: '运行中', shell: '跑命令' };
+  var stateColors = { waiting: C.disk, busy: C.bat, running: C.bat, shell: C.bat };
+  // 开了状态钩子才有;颜色缺省沿用会话状态的。
+  var activityNames = { reading: '在读代码', searching: '在查资料', editing: '在改代码', working: '在干活', testing: '在跑测试',
+    testsPassed: '测试通过', testsFailed: '测试失败', failed: '工具出错', thinking: '在思考', asking: '等你批准', done: '做完了' };
+  var activityColors = { testsFailed: '#ff453a', failed: '#ff453a', done: '#98989d' };
+  function isBusy(a) { return a.state === 'busy' || a.state === 'running' || a.state === 'shell'; }
   var logicalHeight = 432, scale = 1, icons = {}, last = null;
   // 图表节点跨轮次复用:整页重画时挪回新占位处,点开的读数浮层不会每 5 秒消失。
   var charts = {}, specs = {};
@@ -401,7 +406,7 @@ var panel = (function () {
 
   function clockPage(s) {
     var now = new Date(s.takenAt);
-    var busy = s.agents.filter(function (a) { return a.state === 'busy' || a.state === 'running'; }).length;
+    var busy = s.agents.filter(isBusy).length;
     var tile = function (label, value, unit, note) {
       return '<div class="card stat-card"><span class="label">' + label + '</span>' + figure(value, unit) + '<span class="tiny">' + esc(note) + '</span></div>';
     };
@@ -546,8 +551,9 @@ var panel = (function () {
       if (seen[a.tool + a.project] > 1) {
         label += ' · ' + (a.name || (has(a.ageSeconds) ? Math.round(a.ageSeconds / 60) + ' 分钟前启动' : a.tool));
       }
-      var color = stateColors[a.state];
-      var chip = '<span class="chip"' + (color ? ' style="color:' + color + ';background:' + color + '29"' : '') + '>' + esc(stateNames[a.state] || a.state) + '</span>';
+      var color = activityColors[a.activity] || stateColors[a.state];
+      var chip = '<span class="chip"' + (color ? ' style="color:' + color + ';background:' + color + '29"' : '') + '>' +
+        esc(activityNames[a.activity] || stateNames[a.state] || a.state) + '</span>';
       var context = has(a.contextFraction) ? '<small>' + Math.round(a.contextFraction * 100) + '%</small>' : '';
       return row('', label, context + chip, a.contextFraction || 0, C.mem);
     });

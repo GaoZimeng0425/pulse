@@ -117,6 +117,7 @@ extension SystemMonitor {
             listeners: PhoneViewListenerFactory(snapshot: snapshot),
             tokens: FileTokenStore(url: tokenURL)
         )
+        let activity = ClaudeActivityStore()
         return PhoneViewFeature(
             link: link,
             snapshot: snapshot,
@@ -130,7 +131,11 @@ extension SystemMonitor {
             readIcon: PhoneViewIcon.png(bundlePath:),
             readCards: readCards,
             readUsage: PhoneViewCards.usage(rows:),
-            readDetails: readDetails
+            readDetails: readDetails,
+            loadActivity: { UserDefaults.standard.bool(forKey: PhoneViewFeature.activityStorageKey) },
+            persistActivity: { UserDefaults.standard.set($0, forKey: PhoneViewFeature.activityStorageKey) },
+            installActivity: { try $0 ? activity.install() : activity.remove() },
+            readActivities: activity.read
         )
     }
 
