@@ -85,6 +85,8 @@ class MainActivity : ComponentActivity() {
         web = WebView(this)
         // 页面只渲染,不自己联网。
         web.settings.javaScriptEnabled = true
+        // 版面按固定字号排,不跟系统字号放大,否则行与行会挤到一起。
+        web.settings.textZoom = 100
         web.settings.blockNetworkLoads = true
         web.webViewClient = object : WebViewClient() {
             override fun onPageFinished(page: WebView?, url: String?) {
