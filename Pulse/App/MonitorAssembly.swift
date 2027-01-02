@@ -99,7 +99,8 @@ struct MonitorFeatures {
 extension SystemMonitor {
     private static func makePhoneView(
         readAgents: @escaping () -> (AgentSnapshot, [AgentDailyUsageRow]),
-        readVitals: @escaping () -> PhoneViewVitals
+        readVitals: @escaping () -> PhoneViewVitals,
+        readWork: @escaping () -> ([DevServerStatus], [AgentProjectUsageRow])
     ) -> PhoneViewFeature {
         let snapshot = PhoneViewSnapshotBox(initialState: PhoneViewMailbox())
         let stored = UserDefaults.standard.string(forKey: PhoneViewFeature.instanceStorageKey)
@@ -120,7 +121,8 @@ extension SystemMonitor {
             persistEnabled: { UserDefaults.standard.set($0, forKey: PhoneViewFeature.enabledStorageKey) },
             instanceID: instanceID,
             readAgents: readAgents,
-            readVitals: readVitals
+            readVitals: readVitals,
+            readWork: readWork
         )
     }
 
@@ -144,6 +146,7 @@ extension SystemMonitor {
         )
         // 副屏只读各模块现成的读数,不改它们的采样节奏(弹窗关着时传感器 30s 一次)。
         let network = NetworkFeature()
+        let devServers = DevServerFeature(portScanner: LiveDevServerPortScanner())
         let disk = DiskFeature(
             capacitySource: LiveDiskCapacitySource(),
             throughputSource: LiveDiskThroughputSource.adoptingBestPath(fallbackHeartbeat: relay)
@@ -167,7 +170,8 @@ extension SystemMonitor {
                     batteryPercent: battery.reading?.capacityPercent,
                     uptimeSeconds: ProcessInfo.processInfo.systemUptime
                 )
-            }
+            },
+            readWork: { (devServers.servers, agentUsage.projectRows) }
         )
         agentSessions.externalDemand = { [weak phoneView] in phoneView?.hasViewer ?? false }
         return SystemMonitor(
@@ -181,7 +185,7 @@ extension SystemMonitor {
                     toastSender: LiveNemoNotchToastSender(),
                     alertHistory: history.alertHistory
                 ),
-                devServers: DevServerFeature(portScanner: LiveDevServerPortScanner()),
+                devServers: devServers,
                 ports: PortsFeature(scanner: LiveGlobalPortScanner()),
                 agentSessions: agentSessions,
                 agentUsage: agentUsage,
