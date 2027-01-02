@@ -49,6 +49,20 @@ jobs:
           # 发版守卫要查「同名 tag 是否已存在」;浅克隆不带 tag。
           fetch-depth: 0
 
+      # remote-link 是私有 submodule:默认令牌读不到,用它的只读部署密钥单独检出到
+      # 本仓库钉住的那个提交。
+      - name: Read pinned remote-link commit
+        id: remote-link
+        run: echo "sha=$(git rev-parse HEAD:remote-link)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v7
+        with:
+          repository: GaoZimeng0425/remote-link
+          ref: ${{ steps.remote-link.outputs.sha }}
+          ssh-key: ${{ secrets.REMOTE_LINK_DEPLOY_KEY }}
+          path: remote-link
+          persist-credentials: false
+
       - name: Select Xcode 27.2
         run: |
           sudo xcode-select -s /Applications/Xcode_27.2.app
