@@ -79,10 +79,12 @@ html,body{height:100%;overflow:hidden;background:var(--window);color:var(--ink);
 .time{grid-column:span 2;display:flex;flex-direction:column;align-items:center;justify-content:center}
 .time b{font-size:132px;font-weight:700;letter-spacing:-.04em;line-height:1}
 .time span{font-size:17px;color:var(--ink2)}
-#alert{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#1a1a1df2;text-align:center;padding:24px;z-index:9}
-#alert b{font-size:44px;color:#c98500}
-#alert span{font-size:20px;color:var(--ink)}
-#alert small{font-size:12px;color:var(--ink3)}
+#toast{position:absolute;top:12px;left:50%;transform:translateX(-50%);display:none;align-items:center;gap:10px;max-width:60%;padding:10px 16px 10px 10px;background:var(--high);border-radius:12px;box-shadow:0 6px 20px #0008;z-index:9}
+#toast .badge{width:28px;height:28px;color:#c98500;background:#c9850029}
+#toast .badge svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+#toast div{min-width:0;white-space:nowrap}
+#toast b{display:block;font-size:12px;font-weight:600}
+#toast small{display:block;font-size:10.5px;color:var(--ink2);overflow:hidden;text-overflow:ellipsis;margin-top:1px}
 .legend{display:flex;gap:14px;font-size:10.5px;color:var(--ink2)}
 .legend i{display:inline-block;width:7px;height:7px;border-radius:2px;margin-right:5px}
 .meter{height:4px;border-radius:9999px;background:var(--high);overflow:hidden}
@@ -116,7 +118,7 @@ nav button.on{background:var(--tint-bg);color:var(--tint)!important;font-weight:
     <div class="page pair"></div><div class="page agents"></div><div class="page usage"></div><div class="page history"></div><div class="page pair"></div>
   </div>
   <div id="hint"></div>
-  <div id="alert"></div>
+  <div id="toast"></div>
   <footer><button id="mac" onclick="Shell.menu()">Pulse 副屏</button><nav id="tabs"></nav><span id="state"></span></footer>
 </div>
 <script src="vendor/echarts.min.js"></script>
@@ -156,7 +158,7 @@ var panel = (function () {
   // 图表节点跨轮次复用:整页重画时挪回新占位处,点开的读数浮层不会每 5 秒消失。
   var charts = {}, specs = {};
   var details = null, pick = { metric: 'systemLoad', range: 'hour1' };
-  var touchedAt = Date.now(), rotatedAt = 0, dismissed = '';
+  var touchedAt = Date.now(), rotatedAt = 0, told = [], toastTimer = 0;
 
   // 进程名、项目名来自对端,进 innerHTML 前一律转义。
   function esc(text) {
@@ -608,22 +610,30 @@ var panel = (function () {
     $('pages').scrollTo({ left: index * $('pages').clientWidth, behavior: behavior || 'smooth' });
   }
 
-  // 有会话在等人:整屏提醒,点一下收起;同一批不再弹。
-  function alertWaiting(s, live) {
-    var waiting = live ? s.agents.filter(function (a) { return a.state === 'waiting'; }) : [];
-    var key = waiting.map(function (a) { return a.tool + a.project + (a.name || ''); }).sort().join('|');
-    var show = key !== '' && key !== dismissed;
-    if (key === '') dismissed = '';
-    $('alert').style.display = show ? 'flex' : 'none';
-    $('alert').setAttribute('data-key', key);
-    $('alert').innerHTML = show ? '<b>有会话在等你</b>' + waiting.slice(0, 3).map(function (a) {
-      return '<span>' + esc(a.project + (a.name ? ' · ' + a.name : '')) + '</span>';
-    }).join('') + '<small>点一下收起</small>' : '';
+  // 有会话在等人:顶部弹一条,几秒后自己收;同一个会话一直在等就不再弹,点它去智能体页。
+  var TOAST_MS = 8000;
+  function hideToast() { clearTimeout(toastTimer); $('toast').style.display = 'none'; }
+  function toastWaiting(s, live) {
+    // 连不上时的旧快照不算数,也不能当成"没人在等"。
+    if (!live) return;
+    var waiting = s.agents.filter(function (a) { return a.state === 'waiting'; });
+    var keys = waiting.map(function (a) { return a.tool + a.project + (a.name || ''); });
+    var fresh = waiting.filter(function (a, i) { return told.indexOf(keys[i]) < 0; });
+    told = keys;
+    if (!waiting.length) { hideToast(); return; }
+    if (!fresh.length) return;
+    var first = fresh[0];
+    var title = (first.activity === 'asking' ? '等你批准' : '有会话在等你') + (waiting.length > 1 ? ' · 共 ' + waiting.length + ' 个' : '');
+    $('toast').innerHTML = '<span class="badge">' + svg(PATHS.agent) + '</span><div><b>' + title + '</b><small>' +
+      esc(first.project + (first.name ? ' · ' + first.name : '')) + '</small></div>';
+    $('toast').style.display = 'flex';
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(hideToast, TOAST_MS);
   }
 
   function rotate() {
     var now = Date.now();
-    if (!last || last.status !== 'ok' || $('alert').style.display === 'flex') return;
+    if (!last || last.status !== 'ok') return;
     if (now - touchedAt < IDLE_MS || now - rotatedAt < ROTATE_MS) return;
     rotatedAt = now;
     go((pageIndex() + 1) % PAGES.length);
@@ -704,7 +714,7 @@ var panel = (function () {
     $('state').className = stale ? 'bad' : '';
     if (s && !hint) {
       draw();
-      alertWaiting(s, view.status === 'ok');
+      toastWaiting(s, view.status === 'ok');
     }
     highlight();
   }
@@ -719,7 +729,7 @@ var panel = (function () {
   ['pointerdown', 'touchstart'].forEach(function (name) {
     document.addEventListener(name, function () { touchedAt = Date.now(); }, { capture: true, passive: true });
   });
-  $('alert').onclick = function () { dismissed = $('alert').getAttribute('data-key'); $('alert').style.display = 'none'; };
+  $('toast').onclick = function () { hideToast(); go(PAGES.indexOf(agentsPage)); };
   setInterval(rotate, 1000);
   window.addEventListener('resize', function () { dropCharts(); fit(); if (last) update(last); });
   fit();
