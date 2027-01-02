@@ -21,6 +21,7 @@ disabled_rules:
 excluded:
   - build
   - DerivedData
+  - remote-link                            # submodule,自有仓库自带门禁
   - docs
   - .githooks
   - scripts

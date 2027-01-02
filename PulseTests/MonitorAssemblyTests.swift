@@ -39,7 +39,8 @@ final class MonitorAssemblyTests: XCTestCase {
             launchdManifest: LaunchdManifestFeature(
                 provider: LaunchdManifestProvider(source: InertLaunchdPlistSource())
             ),
-            energyImpact: EnergyImpactFeature(fetch: { ([], Date()) })
+            energyImpact: EnergyImpactFeature(fetch: { ([], Date()) }),
+            phoneView: .inert()
         )
     }
 

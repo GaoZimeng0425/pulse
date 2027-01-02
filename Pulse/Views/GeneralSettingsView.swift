@@ -92,6 +92,7 @@ struct GeneralSettingsView: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            PhoneViewSettingsSection(feature: monitor.features.phoneView)
             Section("诊断") {
                 LabeledContent("文件日志") {
                     Button("打开日志文件夹") { openLogsFolder() }

@@ -1,5 +1,6 @@
 import Foundation
 import PulseCore
+import RemoteLinkHost
 
 // MARK: - 装配(SystemMonitor 的构造入参与真实装配工厂)
 
@@ -66,6 +67,7 @@ struct MonitorFeatures {
     let containers: ContainerFeature
     let launchdManifest: LaunchdManifestFeature
     let energyImpact: EnergyImpactFeature
+    let phoneView: PhoneViewFeature
 
     /// 派发顺序:onRound / 广播 / 可见性 / 传感器登记 / 启停都按它走。
     var registry: [any MonitorFeature] {
@@ -89,11 +91,28 @@ struct MonitorFeatures {
             containers,
             launchdManifest,
             energyImpact,
+            phoneView,
         ]
     }
 }
 
 extension SystemMonitor {
+    private static func makePhoneView() -> PhoneViewFeature {
+        let snapshot = PhoneViewSnapshotBox(initialState: nil)
+        let tokenURL = URL.applicationSupportDirectory.appending(path: "Pulse/phone-view-token")
+        let link = HostLink(
+            options: .init(port: PhoneViewFeature.port, name: Host.current().localizedName),
+            listeners: PhoneViewListenerFactory(snapshot: snapshot),
+            tokens: FileTokenStore(url: tokenURL)
+        )
+        return PhoneViewFeature(
+            link: link,
+            snapshot: snapshot,
+            loadEnabled: { UserDefaults.standard.bool(forKey: PhoneViewFeature.enabledStorageKey) },
+            persistEnabled: { UserDefaults.standard.set($0, forKey: PhoneViewFeature.enabledStorageKey) }
+        )
+    }
+
     /// 真实装配(PulseApp 唯一入口):全部 Live 源 + 应用历史库(打开失败降级为
     /// 无历史,已记日志)+ 标准偏好里的告警设置。
     static func live(projectRoots: [String]) -> SystemMonitor {
@@ -152,7 +171,8 @@ extension SystemMonitor {
                 launchdManifest: LaunchdManifestFeature(
                     provider: LaunchdManifestProvider(source: LiveLaunchdPlistSource())
                 ),
-                energyImpact: EnergyImpactFeature(fetch: { try await EnergyHelperClient().fetchLatest() })
+                energyImpact: EnergyImpactFeature(fetch: { try await EnergyHelperClient().fetchLatest() }),
+                phoneView: makePhoneView()
             )
         )
     }

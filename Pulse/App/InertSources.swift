@@ -399,7 +399,8 @@ extension SystemMonitor {
                     provider: LaunchdManifestProvider(source: InertLaunchdPlistSource())
                 ),
                 // 预览:助手缺席 = 空样本(与未安装态同观感)。
-                energyImpact: EnergyImpactFeature(fetch: { ([], Date()) })
+                energyImpact: EnergyImpactFeature(fetch: { ([], Date()) }),
+                phoneView: .inert()
             )
         )
     }
