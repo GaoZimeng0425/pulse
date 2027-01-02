@@ -196,7 +196,7 @@ var panel = (function () {
     var top = max || Math.max.apply(null, trend.concat([1]));
     var empty = SLOTS - trend.length;
     var data = [];
-    for (var i = 0; i < SLOTS; i++) data.push(Math.max(i < empty ? 0 : trend[i - empty], top * 0.02));
+    for (var i = 0; i < SLOTS; i++) data.push(Math.max(i < empty ? 0 : trend[i - empty], top * 0.05));
     return {
       animation: false,
       grid: { left: 0, right: 0, top: 0, bottom: 0 },
@@ -231,7 +231,7 @@ var panel = (function () {
     return card(head(style[0], color, esc(model.title), esc(model.caption)) +
       '<div class="figures">' + figure(esc(model.value), esc(model.unit)) + chip + '</div>' +
       '<div class="stats">' + stats + '</div>' +
-      (model.trend.length ? '<div class="strip" style="background:' + color + '17" data-chart="' + id + '"></div>' : ''));
+      '<div class="strip" style="background:' + color + '17" data-chart="' + id + '"></div>');
   }
 
   function overview(s) { return s.cards.map(metricCard).join(''); }
