@@ -3,6 +3,7 @@ package dev.local.pulsepanel
 import android.annotation.SuppressLint
 import android.app.AlertDialog
 import android.content.Context
+import android.content.res.Configuration
 import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
@@ -94,6 +95,23 @@ class MainActivity : ComponentActivity() {
         web.addJavascriptInterface(Shell(), "Shell")
         web.loadUrl("file:///android_asset/panel.html")
         setContentView(web)
+        // 有的系统会在弹窗、旋转、回到前台后把状态栏放回来:只要它可见就再收一次。
+        window.decorView.setOnApplyWindowInsetsListener { view, insets ->
+            if (android.os.Build.VERSION.SDK_INT >= 30 && insets.isVisible(WindowInsets.Type.statusBars())) {
+                view.post { hideSystemBars() }
+            }
+            view.onApplyWindowInsets(insets)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        window.decorView.post { hideSystemBars() }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        window.decorView.post { hideSystemBars() }
     }
 
     override fun onStart() {
@@ -108,7 +126,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (!hasFocus) return
+        if (hasFocus) hideSystemBars()
+    }
+
+    private fun hideSystemBars() {
+        // 新接口之外再置一次旧的全屏标志:个别国产系统只认旧的。
+        window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
         if (android.os.Build.VERSION.SDK_INT >= 30) {
             window.insetsController?.apply {
                 hide(WindowInsets.Type.systemBars())

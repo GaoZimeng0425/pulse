@@ -75,8 +75,9 @@ html,body{height:100%;overflow:hidden;background:var(--window);color:var(--ink);
 .toolbar{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
 .stats.wide{grid-template-columns:repeat(3,120px);margin:0 0 4px}
 .clock{grid-template-rows:minmax(0,1fr) auto;grid-template-columns:repeat(4,minmax(0,1fr))}
-.time{grid-column:span 4;display:flex;flex-direction:column;align-items:center;justify-content:center}
-.time b{font-size:168px;font-weight:700;letter-spacing:-.04em;line-height:1}
+.clock .sessions{grid-column:span 2}
+.time{grid-column:span 2;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.time b{font-size:132px;font-weight:700;letter-spacing:-.04em;line-height:1}
 .time span{font-size:17px;color:var(--ink2)}
 #alert{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#1a1a1df2;text-align:center;padding:24px;z-index:9}
 #alert b{font-size:44px;color:#c98500}
@@ -150,7 +151,7 @@ var panel = (function () {
   // 图表节点跨轮次复用:整页重画时挪回新占位处,点开的读数浮层不会每 5 秒消失。
   var charts = {}, specs = {};
   var details = null, pick = { metric: 'systemLoad', range: 'hour1' };
-  var touchedAt = Date.now(), rotatedAt = 0, dismissed = '', started = false;
+  var touchedAt = Date.now(), rotatedAt = 0, dismissed = '';
 
   // 进程名、项目名来自对端,进 innerHTML 前一律转义。
   function esc(text) {
@@ -407,9 +408,10 @@ var panel = (function () {
     var quotaValue = s.quota.fiveHour ? String(s.quota.fiveHour.usedPercentage) : '—';
     return '<div class="card time"><b>' + clockText(s.takenAt) + '</b><span>' +
       now.toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' }) + '</span></div>' +
+      sessions(s, 225, busy + ' 个在忙') +
       tile('CPU', round(s.cpuLoad), '%', uptime(s.vitals)) +
       tile('内存', s.memoryTotalBytes ? gb(s.memoryUsedBytes) : '—', 'GB', memoryTotal(s).replace('/', '共')) +
-      tile('在忙的会话', String(busy), '个', '共 ' + s.agents.length + ' 个') +
+      tile('今日 token', has(s.todayTokens) ? count(s.todayTokens)[0] : '—', has(s.todayTokens) ? count(s.todayTokens)[1] : '', 'Claude Code 与 ZCode') +
       tile('5 小时额度', quotaValue, '%', s.quota.sevenDay ? '7 天已用 ' + s.quota.sevenDay.usedPercentage + '%' : '');
   }
 
@@ -536,10 +538,10 @@ var panel = (function () {
       '<b>' + (window ? used + '%' : '—') + '</b><span class="tiny">' + reset + '</span></div>';
   }
 
-  function sessions(s) {
+  function sessions(s, used, note) {
     var seen = {};
     s.agents.forEach(function (a) { var k = a.tool + a.project; seen[k] = (seen[k] || 0) + 1; });
-    var rows = s.agents.slice(0, fits(230)).map(function (a) {
+    var rows = s.agents.slice(0, fits(used)).map(function (a) {
       var label = a.project;
       if (seen[a.tool + a.project] > 1) {
         label += ' · ' + (a.name || (has(a.ageSeconds) ? Math.round(a.ageSeconds / 60) + ' 分钟前启动' : a.tool));
@@ -549,7 +551,7 @@ var panel = (function () {
       var context = has(a.contextFraction) ? '<small>' + Math.round(a.contextFraction * 100) + '%</small>' : '';
       return row('', label, context + chip, a.contextFraction || 0, C.mem);
     });
-    return '<div class="card sessions">' + head('agent', C.mem, '会话', (s.agents.length > rows.length ? '另有 ' + (s.agents.length - rows.length) + ' 个 · ' : '') + '进度条 = 上下文占用') + list(rows, '没有在运行的会话') + '</div>';
+    return '<div class="card sessions">' + head('agent', C.mem, '会话', (s.agents.length > rows.length ? '另有 ' + (s.agents.length - rows.length) + ' 个 · ' : '') + note) + list(rows, '没有在运行的会话') + '</div>';
   }
 
   function agentsPage(s) {
@@ -564,7 +566,7 @@ var panel = (function () {
       '<div class="card stat-card"><span class="label">Claude Code 用量</span>' +
       quota('5 小时', s.quota.fiveHour, s.takenAt) + quota('7 天', s.quota.sevenDay, s.takenAt) + '</div>' +
       '<div class="card trend">' + head('agent', C.mem, '走势 · 近 7 天', legend) + '<div class="plot" data-chart="usage"></div></div>' +
-      sessions(s);
+      sessions(s, 230, '进度条 = 上下文占用');
   }
 
   function projectsPage(s) {
@@ -697,8 +699,6 @@ var panel = (function () {
     if (s && !hint) {
       draw();
       alertWaiting(s, view.status === 'ok');
-      // 首次出数停在总览,时钟页在它左边。
-      if (!started) { started = true; go(1, 'instant'); }
     }
     highlight();
   }
