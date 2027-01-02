@@ -66,6 +66,8 @@ html,body{height:100%;overflow:hidden;background:var(--window);color:var(--ink);
 .usage{grid-template-columns:1fr 1fr;grid-template-rows:auto minmax(0,1fr)}
 .usage .year{grid-column:span 2}
 .calendar{height:124px}
+.usage .rrow{grid-template-columns:minmax(0,1fr) auto}
+.usage .rrow .meter{display:none}
 .history{grid-template-rows:minmax(0,1fr)}
 .pills{display:flex;gap:2px;background:var(--high);border-radius:9999px;padding:2px}
 .pills button{font:inherit;font-size:11px;border:0;background:none;color:var(--ink2);padding:4px 10px;border-radius:9999px}
@@ -310,7 +312,7 @@ var panel = (function () {
   function area(color, values, labels, max, format) {
     return {
       animation: false,
-      grid: { left: 0, right: 14, top: 8, bottom: 0, containLabel: true },
+      grid: { left: 0, right: 18, top: 8, bottom: 0, containLabel: true },
       xAxis: { type: 'category', boundaryGap: false, data: labels, axisLine: { show: false }, axisTick: { show: false },
         axisLabel: { color: '#6e6e73', fontSize: 10.5, showMaxLabel: true, hideOverlap: true } },
       yAxis: { type: 'value', min: 0, max: max || null, splitNumber: 3, splitLine: { lineStyle: { color: '#ffffff12' } },
@@ -334,12 +336,16 @@ var panel = (function () {
   function recent(s, values) {
     return values.map(function (_, i) { return clockText(s.takenAt - (values.length - 1 - i) * 5000); });
   }
+  // Mac 刚启动的第一拍还没有差分,CPU 记的是 0,不画。
+  function warmed(values) { return values.length && values[0] === 0 ? values.slice(1) : values; }
 
   function mainCard(s, key, color, title, values, max, format) {
     var model = cardOf(s, key);
     var chip = model.chip ? '<span class="status" style="color:' + hex(model.chip.color) + ';background:' + hex(model.chip.color) + '29">' +
       esc(model.chip.title) + '</span>' : '';
-    specs['main-' + key] = { option: area(color, values, recent(s, values), max, format) };
+    var option = area(color, values, recent(s, values), max, format);
+    option.xAxis.axisLabel.interval = Math.max(0, values.length - 2);
+    specs['main-' + key] = { option: option };
     return card(head(CARD[key][0], color, title, esc(model.caption)) +
       '<div class="figures">' + figure(esc(model.value), esc(model.unit), true) + chip + '</div>' +
       '<div class="grid4">' + model.stats.map(statBlock).join('') + '</div>' +
@@ -347,7 +353,7 @@ var panel = (function () {
   }
 
   function cpuPage(s) {
-    return mainCard(s, 'cpu', C.cpu, 'CPU', s.series.cpu, 100, function (v) { return Math.round(v) + '%'; }) +
+    return mainCard(s, 'cpu', C.cpu, 'CPU', warmed(s.series.cpu), 100, function (v) { return Math.round(v) + '%'; }) +
       ranking('cpu', C.cpu, 'CPU 排行', s.cpuGroups, function (g) { return g.cpuPercent; },
         function (g) { return Math.round(g.cpuPercent) + '%'; },
         function (g) { return g.processCount + ' 进程 · ' + size(g.memoryBytes); });
@@ -358,6 +364,8 @@ var panel = (function () {
     if (parts.length) {
       specs.composition = { option: {
         animation: false,
+        title: { text: Math.round(memoryFraction(s) * 100) + '%', subtext: '已使用', left: 'center', top: '33%', itemGap: 2,
+          textStyle: { color: '#f2f2f4', fontSize: 22, fontWeight: 700 }, subtextStyle: { color: '#98989d', fontSize: 11 } },
         tooltip: { confine: true, backgroundColor: '#27272b', borderWidth: 0, textStyle: { color: '#f2f2f4', fontSize: 11 },
           formatter: function (item) { return item.name + ' · ' + size(item.value); } },
         series: [{ type: 'pie', radius: ['68%', '92%'], label: { show: false }, emphasis: { scale: false },
@@ -428,7 +436,7 @@ var panel = (function () {
     var top = Math.max.apply(null, projects.map(function (p) { return p.total; }).concat([1]));
     var rows = projects.slice(0, rows40(310)).map(function (p) {
       var change = has(p.delta) ? (p.delta >= 0 ? '▲' : '▼') + Math.abs(Math.round(p.delta * 100)) + '% · ' : '';
-      return rank('', p.name, change + p.activeDays + ' 天活跃 · ' + p.models, p.total / top, C.mem, count(p.total).join(''));
+      return rank('', p.name, change + p.activeDays + ' 天活跃 · ' + p.models.split(' · ').filter(function (m) { return !/ 0%$/.test(m); }).join(' · '), p.total / top, C.mem, count(p.total).join(''));
     });
     return card(head('proj', C.mem, title) + list(rows, details ? '这段时间没有消耗' : '正在向 Mac 取…'));
   }
