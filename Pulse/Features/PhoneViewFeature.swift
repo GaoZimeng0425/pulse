@@ -10,6 +10,7 @@ struct PhoneViewMailbox {
     var snapshot: Data?
     /// 组名 → base64 PNG 的 JSON。
     var icons: Data?
+    var details: Data?
     var servedAt: Date?
 }
 
@@ -45,6 +46,9 @@ final class PhoneViewFeature: MonitorFeature {
     @ObservationIgnored private let readUsage: ([AgentDailyUsageRow]) -> PhoneViewUsage?
     /// bundle 路径 → base64;每个应用只画一次。
     @ObservationIgnored private var iconCache: [String: String] = [:]
+    @ObservationIgnored private let readDetails: () async -> PhoneViewDetails?
+    /// 慢数据最近一次开算的时刻。
+    @ObservationIgnored private var detailsAt: Date?
     @ObservationIgnored private var series = PhoneViewSeries()
     @ObservationIgnored private var observation: Task<Void, Never>?
     /// 启停串成一条链:连点开关时按点击顺序生效。
@@ -62,7 +66,8 @@ final class PhoneViewFeature: MonitorFeature {
         readEnergy: @escaping () -> PhoneViewEnergy? = { nil },
         readIcon: @escaping (String) -> Data? = { _ in nil },
         readCards: @escaping () -> [PhoneViewCard] = { [] },
-        readUsage: @escaping ([AgentDailyUsageRow]) -> PhoneViewUsage? = { _ in nil }
+        readUsage: @escaping ([AgentDailyUsageRow]) -> PhoneViewUsage? = { _ in nil },
+        readDetails: @escaping () async -> PhoneViewDetails? = { nil }
     ) {
         self.link = link
         self.snapshot = snapshot
@@ -75,6 +80,7 @@ final class PhoneViewFeature: MonitorFeature {
         self.readIcon = readIcon
         self.readCards = readCards
         self.readUsage = readUsage
+        self.readDetails = readDetails
         isEnabled = loadEnabled()
     }
 
@@ -118,6 +124,7 @@ final class PhoneViewFeature: MonitorFeature {
 
     func onRound(_ context: RoundContext) {
         guard isEnabled else { return }
+        refreshDetails(at: context.takenAt)
         let (agents, usage) = readAgents()
         let vitals = readVitals()
         let (devServers, projectRows) = readWork()
@@ -156,6 +163,21 @@ final class PhoneViewFeature: MonitorFeature {
             }
         } catch {
             LogService.error("副屏快照编码失败:\(error)", category: "PhoneView")
+        }
+    }
+
+    /// 查历史库与账本,有人看时一分钟一次。
+    private func refreshDetails(at now: Date) {
+        guard hasViewer, detailsAt.map({ now.timeIntervalSince($0) >= 60 }) ?? true else { return }
+        detailsAt = now
+        Task {
+            guard let details = await readDetails() else { return }
+            do {
+                let data = try details.encoded()
+                snapshot.withLock { $0.details = data }
+            } catch {
+                LogService.error("副屏历史数据编码失败:\(error)", category: "PhoneView")
+            }
         }
     }
 

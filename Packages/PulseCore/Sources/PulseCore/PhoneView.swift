@@ -210,15 +210,12 @@ public enum PhoneViewHTTP {
     }
 
     /// 路由。令牌与来源由监听侧先过 remote-link 的 Gate。
-    public static func respond(to request: Request, snapshot: Data?, icons: Data? = nil) -> Response {
-        guard request.method == "GET" else { return .error(404, "not_found") }
-        let body: Data? = switch request.path {
-        case "/v1/snapshot": snapshot
-        case "/v1/icons": icons
-        default: nil
-        }
-        guard ["/v1/snapshot", "/v1/icons"].contains(request.path) else { return .error(404, "not_found") }
-        guard let body else { return .error(503, "not_ready") }
+    public static func respond(
+        to request: Request, snapshot: Data?, icons: Data? = nil, details: Data? = nil
+    ) -> Response {
+        let routes = ["/v1/snapshot": snapshot, "/v1/icons": icons, "/v1/details": details]
+        guard request.method == "GET", let route = routes[request.path] else { return .error(404, "not_found") }
+        guard let body = route else { return .error(503, "not_ready") }
         return Response(status: 200, body: body)
     }
 }

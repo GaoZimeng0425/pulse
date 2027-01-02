@@ -9,7 +9,7 @@ enum PhoneViewCards {
         let model = DashboardModel(monitor: monitor)
         var cards = [
             card("cpu", model.cpuModel),
-            card("memory", model.memoryModel),
+            card("memory", model.memoryModel, parts: memoryParts(monitor.memory)),
             card("gpu", model.gpuModel),
             card("disk", model.diskModel),
             card("network", model.networkModel),
@@ -41,15 +41,53 @@ enum PhoneViewCards {
         )
     }
 
-    private static func card(_ key: String, _ model: MetricCardModel) -> PhoneViewCard {
+    static func details(usage: AgentUsageFeature, history: HistoryFeature) async -> PhoneViewDetails {
+        let rows = usage.rows
+        let projectRows = usage.projectRows
+        let modelRows = usage.modelRows
+        var curves: [PhoneViewDetails.Curve] = []
+        for metric: HistoryMetricKey in [.systemLoad, .memory, .network, .disk, .temperature] {
+            for range in HistoryRange.allCases {
+                if let series = await history.series(metric: metric, range: range) {
+                    curves.append(PhoneViewDetails.curve(series))
+                }
+            }
+        }
+        func ranking(days: Int) -> [PhoneViewDetails.Project] {
+            PhoneViewDetails.projects(
+                AgentUsageWindow.projects(projectRows: projectRows, modelRows: modelRows, days: days)
+            )
+        }
+        return PhoneViewDetails(
+            curves: curves,
+            calendar: PhoneViewDetails.calendar(AgentUsageWindow.dayTotals(rows: rows, days: 365)),
+            week: ranking(days: 7),
+            month: ranking(days: 30)
+        )
+    }
+
+    private static func memoryParts(_ memory: MemoryBreakdown?) -> [PhoneViewCard.Part] {
+        guard let memory else { return [] }
+        return MemoryCompositionKey.allCases.map { key in
+            let bytes = memory.bytes(for: key)
+            return PhoneViewCard.Part(
+                label: key.title, bytes: Double(bytes),
+                text: PulseFormat.systemMemory(bytes), color: hex(key.color)
+            )
+        }
+    }
+
+    private static func card(
+        _ key: String, _ model: MetricCardModel, parts: [PhoneViewCard.Part] = []
+    ) -> PhoneViewCard {
         .make(
             key: key, title: model.title, caption: model.caption,
             value: model.figureValue, unit: model.figureUnit,
             chip: model.chip.map { PhoneViewCard.Tag(title: $0.title, color: hex($0.tint)) },
-            stats: model.stats.prefix(3).map {
+            stats: model.stats.map {
                 PhoneViewCard.Stat(label: $0.label, value: $0.value, dot: $0.dot.map(hex))
             },
-            trend: model.trend, max: model.domainMax
+            trend: model.trend, max: model.domainMax, parts: parts
         )
     }
 

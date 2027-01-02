@@ -29,6 +29,21 @@ public struct PhoneViewCard: Codable, Equatable, Sendable {
         }
     }
 
+    /// 内存构成的一段;只有内存卡带。
+    public struct Part: Codable, Equatable, Sendable {
+        public let label: String
+        public let bytes: Double
+        public let text: String
+        public let color: String
+
+        public init(label: String, bytes: Double, text: String, color: String) {
+            self.label = label
+            self.bytes = bytes
+            self.text = text
+            self.color = color
+        }
+    }
+
     public let key: String
     public let title: String
     public let caption: String
@@ -38,14 +53,15 @@ public struct PhoneViewCard: Codable, Equatable, Sendable {
     public let stats: [Stat]
     public let trend: [Double]
     public let max: Double
+    public let parts: [Part]
 
     public static func make(
         key: String, title: String, caption: String, value: String, unit: String,
-        chip: Tag?, stats: [Stat], trend: [Double], max: Double
+        chip: Tag?, stats: [Stat], trend: [Double], max: Double, parts: [Part] = []
     ) -> PhoneViewCard {
         PhoneViewCard(
             key: key, title: title, caption: caption, value: value, unit: unit,
-            chip: chip, stats: stats, trend: Array(trend.suffix(trendSlots)), max: max
+            chip: chip, stats: stats, trend: Array(trend.suffix(trendSlots)), max: max, parts: parts
         )
     }
 }
