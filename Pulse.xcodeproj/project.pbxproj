@@ -98,6 +98,7 @@
 		511E1003A18D63719106B119 /* NativeListSelfSizingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9CFBEB3D6B16624C4912E353 /* NativeListSelfSizingTests.swift */; };
 		52B7BFF2EB1BB1F7EF1D5B56 /* SmcCardViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9FFEDF60F89066B8BB05A0EF /* SmcCardViews.swift */; };
 		536FAE6B5FF64DD9CBC1589C /* AgentProjectRankingViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = AAC93C872D2E88F6583082CF /* AgentProjectRankingViews.swift */; };
+		538ABB325AA7A02CD43D5F5F /* PhoneViewCards.swift in Sources */ = {isa = PBXBuildFile; fileRef = 070B12FE3D69ACAD93CF77F8 /* PhoneViewCards.swift */; };
 		53ABDB008BB23CFB289F450E /* PillTabBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5A07FFFA11CBCFAE4FED292 /* PillTabBar.swift */; };
 		54537BEB9CA7F7278AA957B9 /* AppVolumeCardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA7E96070C180E8A9D018C6C /* AppVolumeCardView.swift */; };
 		549EC237B5E5F830B3C652A2 /* PulseCore in Embed Frameworks */ = {isa = PBXBuildFile; productRef = 679FABC27E634B3FA90955FE /* PulseCore */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
@@ -297,6 +298,7 @@
 		05102129BE186A01609E2D26 /* AlertNotification.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlertNotification.swift; sourceTree = "<group>"; };
 		069E93667AAB8A93E43C7A26 /* LiveTrashInventoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveTrashInventoryTests.swift; sourceTree = "<group>"; };
 		06A4CAD37F3D2BE0A494F9DA /* LiveProcessSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveProcessSource.swift; sourceTree = "<group>"; };
+		070B12FE3D69ACAD93CF77F8 /* PhoneViewCards.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneViewCards.swift; sourceTree = "<group>"; };
 		073B425254E4BAF7B7E3744F /* MenuBarBadgeDisplayModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBarBadgeDisplayModel.swift; sourceTree = "<group>"; };
 		07518FFB4B2568CB567FFA0C /* CleanScanRootsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CleanScanRootsStore.swift; sourceTree = "<group>"; };
 		07AEB236867D309A37AACDA8 /* DashboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DashboardView.swift; sourceTree = "<group>"; };
@@ -602,6 +604,7 @@
 				FA69B619892E3CBBC7A2E0C6 /* MainWindowPlacement.swift */,
 				BD3B00277D6CF515AEA81E6C /* MenuBarController.swift */,
 				16E122CDE8CB7A49B14C617E /* MonitorAssembly.swift */,
+				070B12FE3D69ACAD93CF77F8 /* PhoneViewCards.swift */,
 				0AEE9CD05DD0A6FAA15E6014 /* PulseApp.swift */,
 				B7B5ADC98A14B764E51366DB /* SystemMonitor.swift */,
 			);
@@ -1261,6 +1264,7 @@
 				8FF795C376F741469E469509 /* NetworkSensor.swift in Sources */,
 				5C50195499CD0434F9BB20CB /* OverviewCards.swift in Sources */,
 				793FED693BFB62064DA0DE63 /* PageHeader.swift in Sources */,
+				538ABB325AA7A02CD43D5F5F /* PhoneViewCards.swift in Sources */,
 				B7F386166C7DCA8C7DA788F8 /* PhoneViewFeature.swift in Sources */,
 				86224F27ADD578B5BD89FEE5 /* PhoneViewIcon.swift in Sources */,
 				CDD7BF476FDFC487F7F383FC /* PhoneViewListener.swift in Sources */,
