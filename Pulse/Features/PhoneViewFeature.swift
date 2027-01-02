@@ -36,6 +36,7 @@ final class PhoneViewFeature: MonitorFeature {
     @ObservationIgnored private let instanceID: String
     @ObservationIgnored private let readAgents: () -> (AgentSnapshot, [AgentDailyUsageRow])
     @ObservationIgnored private let readVitals: () -> PhoneViewVitals
+    @ObservationIgnored private let readWork: () -> ([DevServerStatus], [AgentProjectUsageRow])
     @ObservationIgnored private var series = PhoneViewSeries()
     @ObservationIgnored private var observation: Task<Void, Never>?
     /// 启停串成一条链:连点开关时按点击顺序生效。
@@ -48,7 +49,8 @@ final class PhoneViewFeature: MonitorFeature {
         persistEnabled: @escaping (Bool) -> Void,
         instanceID: String,
         readAgents: @escaping () -> (AgentSnapshot, [AgentDailyUsageRow]),
-        readVitals: @escaping () -> PhoneViewVitals = { PhoneViewVitals() }
+        readVitals: @escaping () -> PhoneViewVitals = { PhoneViewVitals() },
+        readWork: @escaping () -> ([DevServerStatus], [AgentProjectUsageRow]) = { ([], []) }
     ) {
         self.link = link
         self.snapshot = snapshot
@@ -56,6 +58,7 @@ final class PhoneViewFeature: MonitorFeature {
         self.instanceID = instanceID
         self.readAgents = readAgents
         self.readVitals = readVitals
+        self.readWork = readWork
         isEnabled = loadEnabled()
     }
 
@@ -101,6 +104,7 @@ final class PhoneViewFeature: MonitorFeature {
         guard isEnabled else { return }
         let (agents, usage) = readAgents()
         let vitals = readVitals()
+        let (devServers, projectRows) = readWork()
         series = series.appending(
             at: context.takenAt,
             cpuLoad: context.update.systemCPULoad,
@@ -120,7 +124,9 @@ final class PhoneViewFeature: MonitorFeature {
             series: series,
             dailyTokens: usage.isEmpty ? [] : PhoneViewSeries.dailyTokens(
                 totals: usage.map { ($0.day, $0.totalTokens) }, days: 14
-            )
+            ),
+            devServers: devServers,
+            projectTokens: PhoneViewWork.todayTokens(rows: projectRows.map { ($0.day, $0.project, $0.totalTokens) })
         )
         do {
             let data = try next.encoded()
