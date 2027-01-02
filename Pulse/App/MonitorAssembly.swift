@@ -159,13 +159,18 @@ extension SystemMonitor {
         let gpu = GpuFeature(source: LiveGpuSource())
         let power = PowerFeature(source: LiveEnergyModelSource(), chipName: HostInfo.current.chipName ?? "")
         let smc = SmcFeature(source: LiveSmcSource())
+        // 功耗传感器有时只读到 GPU 一路,那一拍的合计近似 0:沿用上一次读到 CPU 的值。
+        var lastTotalWatts: Double?
         let phoneView = makePhoneView(
             readAgents: { (agentSessions.snapshot, agentUsage.rows) },
             readVitals: {
-                PhoneViewVitals(
+                if let reading = power.reading, (reading.watts[.cpu] ?? 0) > 0.05 {
+                    lastTotalWatts = reading.totalWatts
+                }
+                return PhoneViewVitals(
                     gpuPercent: gpu.reading?.utilizationPercent,
                     gpuWatts: power.reading?.watts[.gpu],
-                    totalWatts: power.reading?.totalWatts,
+                    totalWatts: lastTotalWatts,
                     cpuTemperature: smc.reading?.derived.cpuAverage ?? smc.reading?.derived.socAverage,
                     fanRPM: smc.reading?.fastestFan?.rpm,
                     downBytesPerSecond: network.reading?.rates.downBytesPerSecond,
