@@ -100,7 +100,8 @@ extension SystemMonitor {
     private static func makePhoneView(
         readAgents: @escaping () -> (AgentSnapshot, [AgentDailyUsageRow]),
         readVitals: @escaping () -> PhoneViewVitals,
-        readWork: @escaping () -> ([DevServerStatus], [AgentProjectUsageRow])
+        readWork: @escaping () -> ([DevServerStatus], [AgentProjectUsageRow]),
+        readEnergy: @escaping () -> PhoneViewEnergy?
     ) -> PhoneViewFeature {
         let snapshot = PhoneViewSnapshotBox(initialState: PhoneViewMailbox())
         let stored = UserDefaults.standard.string(forKey: PhoneViewFeature.instanceStorageKey)
@@ -122,7 +123,9 @@ extension SystemMonitor {
             instanceID: instanceID,
             readAgents: readAgents,
             readVitals: readVitals,
-            readWork: readWork
+            readWork: readWork,
+            readEnergy: readEnergy,
+            readIcon: PhoneViewIcon.png(bundlePath:)
         )
     }
 
@@ -147,6 +150,7 @@ extension SystemMonitor {
         // 副屏只读各模块现成的读数,不改它们的采样节奏(弹窗关着时传感器 30s 一次)。
         let network = NetworkFeature()
         let devServers = DevServerFeature(portScanner: LiveDevServerPortScanner())
+        let energyImpact = EnergyImpactFeature(fetch: { try await EnergyHelperClient().fetchLatest() })
         let disk = DiskFeature(
             capacitySource: LiveDiskCapacitySource(),
             throughputSource: LiveDiskThroughputSource.adoptingBestPath(fallbackHeartbeat: relay)
@@ -171,7 +175,16 @@ extension SystemMonitor {
                     uptimeSeconds: ProcessInfo.processInfo.systemUptime
                 )
             },
-            readWork: { (devServers.servers, agentUsage.projectRows) }
+            readWork: { (devServers.servers, agentUsage.projectRows) },
+            readEnergy: {
+                energyImpact.reading.flatMap { reading in
+                    PhoneViewEnergy.make(
+                        apps: reading.top.map { ($0.name, $0.impact) },
+                        agents: reading.agents.map { ($0.agent, $0.impact, $0.processCount) },
+                        totalImpact: reading.totalImpact
+                    )
+                }
+            }
         )
         agentSessions.externalDemand = { [weak phoneView] in phoneView?.hasViewer ?? false }
         return SystemMonitor(
@@ -213,7 +226,7 @@ extension SystemMonitor {
                 launchdManifest: LaunchdManifestFeature(
                     provider: LaunchdManifestProvider(source: LiveLaunchdPlistSource())
                 ),
-                energyImpact: EnergyImpactFeature(fetch: { try await EnergyHelperClient().fetchLatest() }),
+                energyImpact: energyImpact,
                 phoneView: phoneView
             )
         )

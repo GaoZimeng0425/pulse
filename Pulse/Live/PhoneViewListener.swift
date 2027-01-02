@@ -195,7 +195,11 @@ final class PhoneViewListener: LinkListener, @unchecked Sendable {
     }
 
     private func serve(_ request: PhoneViewHTTP.Request) -> PhoneViewHTTP.Response {
-        let response = PhoneViewHTTP.respond(to: request, snapshot: snapshot.withLock { $0.snapshot })
+        let response = PhoneViewHTTP.respond(
+            to: request,
+            snapshot: snapshot.withLock { $0.snapshot },
+            icons: snapshot.withLock { $0.icons }
+        )
         if response.status == 200 {
             snapshot.withLock { $0.servedAt = .now }
         }
