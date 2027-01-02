@@ -35,6 +35,8 @@ final class PhoneViewFeature: MonitorFeature {
     @ObservationIgnored private let persistEnabled: (Bool) -> Void
     @ObservationIgnored private let instanceID: String
     @ObservationIgnored private let readAgents: () -> (AgentSnapshot, [AgentDailyUsageRow])
+    @ObservationIgnored private let readVitals: () -> PhoneViewVitals
+    @ObservationIgnored private var series = PhoneViewSeries()
     @ObservationIgnored private var observation: Task<Void, Never>?
     /// 启停串成一条链:连点开关时按点击顺序生效。
     @ObservationIgnored private var transition: Task<Void, Never>?
@@ -45,13 +47,15 @@ final class PhoneViewFeature: MonitorFeature {
         loadEnabled: () -> Bool,
         persistEnabled: @escaping (Bool) -> Void,
         instanceID: String,
-        readAgents: @escaping () -> (AgentSnapshot, [AgentDailyUsageRow])
+        readAgents: @escaping () -> (AgentSnapshot, [AgentDailyUsageRow]),
+        readVitals: @escaping () -> PhoneViewVitals = { PhoneViewVitals() }
     ) {
         self.link = link
         self.snapshot = snapshot
         self.persistEnabled = persistEnabled
         self.instanceID = instanceID
         self.readAgents = readAgents
+        self.readVitals = readVitals
         isEnabled = loadEnabled()
     }
 
@@ -96,6 +100,14 @@ final class PhoneViewFeature: MonitorFeature {
     func onRound(_ context: RoundContext) {
         guard isEnabled else { return }
         let (agents, usage) = readAgents()
+        let vitals = readVitals()
+        series = series.appending(
+            at: context.takenAt,
+            cpuLoad: context.update.systemCPULoad,
+            memoryBytes: context.update.memory?.usedBytes,
+            downBytesPerSecond: vitals.downBytesPerSecond,
+            temperature: vitals.cpuTemperature
+        )
         let next = PhoneViewSnapshot.make(
             takenAt: context.takenAt,
             cpuLoad: context.update.systemCPULoad,
@@ -103,7 +115,12 @@ final class PhoneViewFeature: MonitorFeature {
             groups: context.groups,
             agents: agents,
             todayTokens: usage.isEmpty ? nil : AgentUsageWindow.figures(rows: usage, days: 1).todayTotal,
-            instanceID: instanceID
+            instanceID: instanceID,
+            vitals: vitals,
+            series: series,
+            dailyTokens: usage.isEmpty ? [] : PhoneViewSeries.dailyTokens(
+                totals: usage.map { ($0.day, $0.totalTokens) }, days: 14
+            )
         )
         do {
             let data = try next.encoded()
@@ -135,6 +152,7 @@ final class PhoneViewFeature: MonitorFeature {
             enqueue { await $0.start() }
         } else {
             snapshot.withLock { $0 = PhoneViewMailbox() }
+            series = PhoneViewSeries()
             enqueue { await $0.stop() }
         }
     }

@@ -1,0 +1,48 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:936px;height:432px;overflow:hidden;background:#07080b;color:#eef0f4;font:14px -apple-system,"PingFang SC",Roboto,sans-serif;font-variant-numeric:tabular-nums}
+body{background:radial-gradient(600px 300px at 90% 0,#1b1430 0,transparent 70%),radial-gradient(500px 300px at 0 100%,#0b1d22 0,transparent 70%),#07080b}
+#app{display:grid;gap:10px;padding:12px;width:936px;height:432px}
+.c{background:linear-gradient(180deg,rgba(255,255,255,.065),rgba(255,255,255,.03));border:1px solid rgba(255,255,255,.09);border-radius:18px;padding:12px 14px;min-width:0;min-height:0;display:flex;flex-direction:column}
+.h{display:flex;justify-content:space-between;align-items:baseline;font-size:12px;color:#8b90a0}
+.h b{font-size:13px;letter-spacing:.04em}
+.big{font-size:34px;font-weight:600;line-height:1.1}.big small{font-size:15px;color:#8b90a0;margin-left:3px;font-weight:500}
+.row{display:flex;justify-content:space-between;gap:8px;white-space:nowrap;padding:3.5px 0}.row span:first-child{overflow:hidden;text-overflow:ellipsis}
+.mut{color:#8b90a0;font-size:12px}.busy{color:#7ee08a}.wait{color:#ffb454}
+.bar{height:5px;border-radius:3px;background:rgba(255,255,255,.09);overflow:hidden;margin-top:3px}.bar i{display:block;height:100%;border-radius:3px}
+svg{display:block;width:100%}.grow{flex:1;min-height:0}
+.ring{align-items:center;justify-content:center;gap:4px;padding:10px 6px}
+.clock{font-size:76px;font-weight:200;line-height:1;letter-spacing:-.02em}
+</style><div id="app"></div>
+<script>
+const C={cpu:'#2dd4bf',gpu:'#a3e635',mem:'#a78bfa',net:'#f59e0b',up:'#60a5fa',temp:'#fb7a3c',ag:'#e2855f'};
+const wave=(n,base,amp,seed)=>Array.from({length:n},(_,i)=>Math.max(2,base+amp*(Math.sin(i/5+seed)*.6+Math.sin(i/1.9+seed*3)*.4)+(i*seed*7%9)-4));
+const S={cpu:wave(60,30,18,1.3),gpu:wave(60,20,14,2.9),mem:wave(60,74,4,.7),down:wave(60,40,32,4.2),up:wave(60,12,8,5.1),temp:wave(60,56,6,1.9)};
+function area(v,col,h=90,max=100,grid=true){const w=300,p=v.map((y,i)=>[i*w/(v.length-1),h-2-(Math.min(y,max)/max)*(h-6)]);const d='M'+p.map(q=>q.map(n=>n.toFixed(1)).join(',')).join('L');const id='g'+Math.random().toString(36).slice(2,8);
+return '<svg viewBox="0 0 '+w+' '+h+'" preserveAspectRatio="none" style="height:100%"><defs><linearGradient id="'+id+'" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="'+col+'" stop-opacity=".38"/><stop offset="1" stop-color="'+col+'" stop-opacity="0"/></linearGradient></defs>'+(grid?[.25,.5,.75].map(f=>'<line x1="0" x2="'+w+'" y1="'+h*f+'" y2="'+h*f+'" stroke="#fff" stroke-opacity=".07" vector-effect="non-scaling-stroke"/>').join(''):'')+'<path d="'+d+'L'+w+','+h+'L0,'+h+'Z" fill="url(#'+id+')"/><path d="'+d+'" fill="none" stroke="'+col+'" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>'}
+function ring(pct,col,text,unit,size=112,sw=10){const r=(size-sw)/2,L=2*Math.PI*r,m=size/2;return '<svg viewBox="0 0 '+size+' '+size+'" style="width:'+size+'px;height:'+size+'px"><circle cx="'+m+'" cy="'+m+'" r="'+r+'" fill="none" stroke="#fff" stroke-opacity=".08" stroke-width="'+sw+'"/><circle cx="'+m+'" cy="'+m+'" r="'+r+'" fill="none" stroke="'+col+'" stroke-width="'+sw+'" stroke-linecap="round" stroke-dasharray="'+L*pct/100+' '+L+'" transform="rotate(-90 '+m+' '+m+')" style="filter:drop-shadow(0 0 6px '+col+'88)"/><text x="50%" y="50%" dy=".35em" text-anchor="middle" fill="#eef0f4" font-size="'+size*.24+'" font-weight="600">'+text+'<tspan font-size="'+size*.12+'" fill="#8b90a0" dx="2">'+unit+'</tspan></text></svg>'}
+const head=(t,col,r='')=>'<div class="h"><b style="color:'+col+'">'+t+'</b><span>'+r+'</span></div>';
+const agents=[['pulse','在忙','busy',47],['vela · Gmail 插件','等你','wait',62],['vela · ADR','空闲','',24],['remotesync','空闲','',8],['herdr-chat-bridge','空闲','',5]];
+const agentRows=n=>agents.slice(0,n).map(a=>'<div style="padding:4px 0"><div class="row" style="padding:0"><span>'+a[0]+'</span><span class="'+(a[2]||'mut')+'">'+a[1]+'</span></div><div class="bar"><i style="width:'+a[3]+'%;background:'+C.ag+'"></i></div></div>').join('');
+const procs=(list,col)=>list.map(p=>'<div style="padding:4px 0"><div class="row" style="padding:0"><span>'+p[0]+'</span><span class="mut">'+p[1]+'</span></div><div class="bar"><i style="width:'+p[2]+'%;background:'+col+'"></i></div></div>').join('');
+const apps=[['Xcode','49%',90],['Dia','10%',24],['Herdr','6%',16],['CorpLink','4%',11],['WindowServer','3%',8]];
+const hours=[0,0,0,0,0,0,0,0,0,6,14,22,9,3,17,28,31,12,8,19,24,0,0,0];
+const bars=(h)=>'<div style="display:flex;align-items:flex-end;gap:3px;height:'+h+'px">'+hours.map(v=>'<i style="flex:1;border-radius:3px 3px 0 0;background:'+(v?C.ag:'#ffffff14')+';height:'+Math.max(3,v/31*h)+'px"></i>').join('')+'</div>';
+const app=document.getElementById('app'),d=location.hash.slice(1)||'a';
+const el=(h,style='',cls='c')=>'<div class="'+cls+'" style="'+style+'">'+h+'</div>';
+if(d==='a'){app.style.gridTemplateColumns='repeat(6,1fr)';app.style.gridTemplateRows='196px 1fr';
+app.innerHTML=el('<div class="clock">20:49</div><div style="font-size:17px;margin-top:8px">1 月 2 日 星期六</div><div class="mut" style="margin-top:6px">我的 Mac · 已开机 3 天 4 小时</div>','grid-column:span 2;justify-content:center;background:none;border:none')
++[[24,C.cpu,'24','%','CPU','功耗 8.2 W'],[12,C.gpu,'12','%','GPU','功耗 1.4 W'],[77,C.mem,'18.6','GB','内存','共 24 GB'],[56,C.temp,'56','°C','温度','风扇 2160 转']].map(x=>el(ring(x[0],x[1],x[2],x[3],104,10)+'<b style="color:'+x[1]+';font-size:13px">'+x[4]+'</b><span class="mut">'+x[5]+'</span>','',"c ring")).join('')
++el(head('网络',C.net,'↓ <b style="color:'+C.net+';font-size:17px">7.0</b> MB/s　↑ <b style="color:'+C.up+';font-size:17px">0.2</b> MB/s')+'<div class="grow" style="margin-top:8px">'+area(S.down,C.net)+'</div>','grid-column:span 2')
++el(head('AGENT',C.ag,'今日 1.9 亿 token')+agentRows(4),'grid-column:span 2')
++el(head('占用最高',C.cpu,'CPU')+procs(apps.slice(0,4),C.cpu),'grid-column:span 2')}
+if(d==='b'){app.style.gridTemplateColumns='1fr 1fr';app.style.gridTemplateRows='1fr 1fr';
+const g=(t,col,val,unit,right,v,max)=>el(head(t,col,right)+'<div class="big">'+val+'<small>'+unit+'</small></div><div class="grow">'+area(v,col,90,max)+'</div>');
+app.innerHTML=g('处理器',C.cpu,'24','%','最近 10 分钟 · 8.2 W',S.cpu,70)+g('内存',C.mem,'18.6','/ 24 GB','交换 2.2 GB',S.mem,100)
++g('网络',C.net,'7.0','MB/s 下行','<span style="color:'+C.up+'">上行 0.2 MB/s</span>',S.down,90)+g('温度',C.temp,'56','°C','风扇 2160 转 · GPU 12%',S.temp,80)}
+if(d==='c'){app.style.gridTemplateColumns='1.25fr 1fr';app.style.gridTemplateRows='1fr';
+const line=(t,col,v,val,max)=>'<div style="display:flex;align-items:center;gap:12px;flex:1;min-height:0;border-top:1px solid #ffffff12"><b style="width:38px;color:'+col+';font-size:12px">'+t+'</b><div style="flex:1;height:44px">'+area(v,col,44,max,false)+'</div><span style="width:78px;text-align:right;font-size:20px;font-weight:600">'+val+'</span></div>';
+app.innerHTML=el(head('AGENT',C.ag,'1 个在等你')+'<div style="display:flex;align-items:baseline;gap:8px;margin-top:2px"><span style="font-size:52px;font-weight:600">1.9</span><span class="mut">亿 token · 今天</span></div>'+bars(64)+'<div class="h" style="margin:3px 0 6px"><span>0 时</span><span>12 时</span><span>24 时</span></div>'+agentRows(4))
++el('<div style="display:flex;justify-content:space-between;align-items:baseline"><span style="font-size:46px;font-weight:200">20:49</span><span class="mut">我的 Mac · 电量 86%</span></div>'+line('CPU',C.cpu,S.cpu,'24%',70)+line('内存',C.mem,S.mem,'18.6G',100)+line('网络',C.net,S.down,'7.0M',90)+line('温度',C.temp,S.temp,'56°',80)+'<div class="row mut" style="border-top:1px solid #ffffff12;padding-top:8px"><span>磁盘剩余 212 GB</span><span>占用最高 Xcode 49%</span></div>')}
+</script></html>
