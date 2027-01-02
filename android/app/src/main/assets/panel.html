@@ -262,7 +262,7 @@ var panel = (function () {
     // 旧版 Mac 的快照没有仪表字段。
     var old = s && !s.services;
     var hints = {
-      unpaired: '还没有配对。\n在 Mac 的 Pulse 设置「通用」里打开「副屏」,再点左下角扫码。',
+      unpaired: '还没有配对。\n在 Mac 的 Pulse 设置「通用」里打开「副屏」,再点左下角扫码或粘贴配对码。',
       upgrade: 'Mac 上的 Pulse 版本更新了,请升级副屏应用。'
     };
     var hint = hints[view.status] || (old ? '请把 Mac 上的 Pulse 更新到最新版。' : s ? '' : {
@@ -270,7 +270,7 @@ var panel = (function () {
       offline: '连不上 Mac。',
       unauthorized: '配对已失效,请重新扫码。'
     }[view.status]);
-    $('mac').textContent = view.status === 'unpaired' ? '点这里扫码' : view.mac + (view.macCount > 1 ? ' ⌄' : '');
+    $('mac').textContent = view.status === 'unpaired' ? '点这里配对' : view.mac + (view.macCount > 1 ? ' ⌄' : '');
     $('hint').textContent = hint || '';
     $('hint').style.display = hint ? 'flex' : 'none';
     $('pages').style.display = hint ? 'none' : 'flex';
