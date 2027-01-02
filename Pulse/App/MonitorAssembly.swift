@@ -98,7 +98,8 @@ struct MonitorFeatures {
 
 extension SystemMonitor {
     private static func makePhoneView(
-        readAgents: @escaping () -> (AgentSnapshot, [AgentDailyUsageRow])
+        readAgents: @escaping () -> (AgentSnapshot, [AgentDailyUsageRow]),
+        readVitals: @escaping () -> PhoneViewVitals
     ) -> PhoneViewFeature {
         let snapshot = PhoneViewSnapshotBox(initialState: PhoneViewMailbox())
         let stored = UserDefaults.standard.string(forKey: PhoneViewFeature.instanceStorageKey)
@@ -118,7 +119,8 @@ extension SystemMonitor {
             loadEnabled: { UserDefaults.standard.bool(forKey: PhoneViewFeature.enabledStorageKey) },
             persistEnabled: { UserDefaults.standard.set($0, forKey: PhoneViewFeature.enabledStorageKey) },
             instanceID: instanceID,
-            readAgents: readAgents
+            readAgents: readAgents,
+            readVitals: readVitals
         )
     }
 
@@ -140,13 +142,39 @@ extension SystemMonitor {
             store: history.agentUsageStore,
             checkpoints: history.agentCheckpointStore
         )
-        let phoneView = makePhoneView { (agentSessions.snapshot, agentUsage.rows) }
+        // 副屏只读各模块现成的读数,不改它们的采样节奏(弹窗关着时传感器 30s 一次)。
+        let network = NetworkFeature()
+        let disk = DiskFeature(
+            capacitySource: LiveDiskCapacitySource(),
+            throughputSource: LiveDiskThroughputSource.adoptingBestPath(fallbackHeartbeat: relay)
+        )
+        let battery = BatteryFeature(source: LiveBatterySource(), wakeups: { IOPSWakeupStream.make() })
+        let gpu = GpuFeature(source: LiveGpuSource())
+        let power = PowerFeature(source: LiveEnergyModelSource(), chipName: HostInfo.current.chipName ?? "")
+        let smc = SmcFeature(source: LiveSmcSource())
+        let phoneView = makePhoneView(
+            readAgents: { (agentSessions.snapshot, agentUsage.rows) },
+            readVitals: {
+                PhoneViewVitals(
+                    gpuPercent: gpu.reading?.utilizationPercent,
+                    gpuWatts: power.reading?.watts[.gpu],
+                    totalWatts: power.reading?.totalWatts,
+                    cpuTemperature: smc.reading?.derived.cpuAverage ?? smc.reading?.derived.socAverage,
+                    fanRPM: smc.reading?.fastestFan?.rpm,
+                    downBytesPerSecond: network.reading?.rates.downBytesPerSecond,
+                    upBytesPerSecond: network.reading?.rates.upBytesPerSecond,
+                    diskFreeBytes: disk.capacity?.availableForImportantUsageBytes,
+                    batteryPercent: battery.reading?.capacityPercent,
+                    uptimeSeconds: ProcessInfo.processInfo.systemUptime
+                )
+            }
+        )
         agentSessions.externalDemand = { [weak phoneView] in phoneView?.hasViewer ?? false }
         return SystemMonitor(
             sources: .live(heartbeatRelay: relay),
             projectRoots: projectRoots,
             features: MonitorFeatures(
-                network: NetworkFeature(),
+                network: network,
                 alerts: AlertCenter(
                     store: AlertSettingsStore(),
                     sender: LiveAlertNotificationSender(),
@@ -159,14 +187,11 @@ extension SystemMonitor {
                 agentUsage: agentUsage,
                 rankings: RankingsFeature(nettopSource: LiveNettopCSVSource()),
                 history: history,
-                disk: DiskFeature(
-                    capacitySource: LiveDiskCapacitySource(),
-                    throughputSource: LiveDiskThroughputSource.adoptingBestPath(fallbackHeartbeat: relay)
-                ),
-                battery: BatteryFeature(source: LiveBatterySource(), wakeups: { IOPSWakeupStream.make() }),
-                gpu: GpuFeature(source: LiveGpuSource()),
-                power: PowerFeature(source: LiveEnergyModelSource(), chipName: HostInfo.current.chipName ?? ""),
-                smc: SmcFeature(source: LiveSmcSource()),
+                disk: disk,
+                battery: battery,
+                gpu: gpu,
+                power: power,
+                smc: smc,
                 sound: SoundFeature(source: LiveSoundSource(), wakeups: { CoreAudioWakeupStream.make() }),
                 appVolume: AppVolumeFeature(
                     engine: LiveAppVolumeEngine(),

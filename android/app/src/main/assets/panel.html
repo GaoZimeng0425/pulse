@@ -4,144 +4,255 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
-  :root { color-scheme: dark; font-size: clamp(13px, 2.9vmin, 22px); }
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  body { height: 100vh; overflow: hidden; background: #0b0d10; color: #e8eaed;
-         font-family: sans-serif; font-variant-numeric: tabular-nums;
-         display: flex; flex-direction: column; padding: .8rem 1rem; gap: .6rem; }
-  header { display: flex; justify-content: space-between; align-items: center; color: #8b929c; }
-  header button { background: none; border: 0; color: #e8eaed; font-size: 1rem; font-weight: 600; padding: .2rem 0; }
-  #state.bad { color: #fb923c; }
-  main { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: .8rem; }
-  main.stale { opacity: .4; }
-  section { display: flex; flex-direction: column; min-height: 0; background: #14171c;
-            border-radius: 1rem; padding: .8rem; }
-  h2 { font-size: .85rem; font-weight: 600; color: #8b929c; }
-  .big { font-size: 3rem; font-weight: 700; line-height: 1.15; }
-  .big small { font-size: 1rem; font-weight: 400; color: #8b929c; margin-left: .3rem; }
-  ul { flex: 1; min-height: 0; overflow: hidden; list-style: none; }
-  li { display: flex; justify-content: space-between; gap: .6rem; height: 2rem; align-items: center; }
-  li span:first-child { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width: 0; flex: 1; }
-  li.orphan { color: #fb923c; }
-  .dim { color: #8b929c; }
-  .waiting { color: #facc15; font-weight: 700; }
-  .busy { color: #4ade80; }
-  #hint { flex: 1; display: none; align-items: center; justify-content: center; text-align: center;
-          color: #8b929c; font-size: 1.1rem; line-height: 1.8; }
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%;overflow:hidden;background:#07080b;color:#eef0f4;font:14px -apple-system,"PingFang SC",Roboto,sans-serif;font-variant-numeric:tabular-nums}
+/* 版面按 936×432 画,root 整体放大到设备尺寸;宽高由脚本写入。 */
+#root{position:absolute;left:0;top:0;transform-origin:0 0;display:flex;flex-direction:column;
+  background:radial-gradient(600px 300px at 90% 0,#1b1430 0,transparent 70%),radial-gradient(500px 300px at 0 100%,#0b1d22 0,transparent 70%),#07080b}
+#pages{flex:1;min-height:0;display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none}
+#pages::-webkit-scrollbar{display:none}
+#pages.stale{opacity:.4}
+.page{flex:0 0 100%;min-width:0;height:100%;display:grid;gap:10px;padding:10px 12px 4px;scroll-snap-align:start;scroll-snap-stop:always}
+.a{grid-template-columns:repeat(6,minmax(0,1fr));grid-template-rows:184px minmax(0,1fr)}
+.b{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr))}
+.cc{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+.d{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:minmax(0,1fr)}
+.c{background:linear-gradient(180deg,rgba(255,255,255,.065),rgba(255,255,255,.03));border:1px solid rgba(255,255,255,.09);border-radius:18px;padding:11px 14px;min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.span2{grid-column:span 2}
+.bare{background:none;border:0;justify-content:center}
+.h{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:12px;color:#8b90a0;white-space:nowrap}
+.h b{font-size:13px;letter-spacing:.04em}
+.h strong{font-size:17px}
+.big{font-size:34px;font-weight:600;line-height:1.1}.big small{font-size:15px;color:#8b90a0;margin-left:3px;font-weight:500}
+.item{padding:3px 0}
+.row{display:flex;justify-content:space-between;gap:8px;white-space:nowrap}
+.row span:first-child{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.mut{color:#8b90a0;font-size:12px}.busy{color:#7ee08a}.waiting{color:#ffb454;font-weight:700}.running{color:#7ee08a}
+.orphan{color:#fb923c}
+.bar{height:5px;border-radius:3px;background:rgba(255,255,255,.09);overflow:hidden;margin-top:3px}.bar i{display:block;height:100%}
+.grow{flex:1;min-height:0}
+.grow svg{display:block;width:100%;height:100%}
+.ring{align-items:center;justify-content:center;gap:3px;padding:8px 4px;text-align:center}
+.clock{font-size:76px;font-weight:200;line-height:1;letter-spacing:-.02em}
+.line{display:flex;align-items:center;gap:12px;flex:1;min-height:0;border-top:1px solid #ffffff12}
+.line b{width:38px;font-size:12px}.line .grow{height:44px}
+.line span{width:84px;text-align:right;font-size:20px;font-weight:600;white-space:nowrap}
+footer{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;height:22px;padding:0 16px;font-size:12px;color:#8b90a0}
+footer button{justify-self:start;background:none;border:0;color:#eef0f4;font-size:12px;font-weight:600;padding:4px 0}
+#dots{display:flex;gap:6px}#dots i{width:6px;height:6px;border-radius:3px;background:#ffffff30}#dots i.on{width:18px;background:#fff}
+#state{justify-self:end}#state.bad{color:#fb923c;font-weight:600}
+#hint{flex:1;display:none;align-items:center;justify-content:center;text-align:center;white-space:pre-line;color:#8b90a0;font-size:17px;line-height:1.9}
 </style>
 </head>
 <body>
-<header>
-  <button id="mac" onclick="Shell.menu()">Pulse 副屏</button>
-  <span id="state"></span>
-</header>
-<main>
-  <section><h2>CPU</h2><div class="big" id="cpu">—</div><ul id="cpuList"></ul></section>
-  <section><h2>内存</h2><div class="big" id="mem">—</div><ul id="memList"></ul></section>
-  <section><h2>Agent</h2><div class="big" id="tokens">—</div><ul id="agentList"></ul></section>
-</main>
-<div id="hint"></div>
+<div id="root">
+  <div id="pages"><div class="page a" id="p0"></div><div class="page b" id="p1"></div><div class="page cc" id="p2"></div><div class="page d" id="p3"></div></div>
+  <div id="hint"></div>
+  <footer><button id="mac" onclick="Shell.menu()">Pulse 副屏</button><div id="dots"><i class="on"></i><i></i><i></i><i></i></div><span id="state"></span></footer>
+</div>
 <script>
 'use strict';
 var panel = (function () {
   var $ = function (id) { return document.getElementById(id); };
-  var gb = function (bytes) { return (bytes / 1073741824).toFixed(1) + ' GB'; };
-  var count = function (n) {
-    if (n >= 1e8) return (n / 1e8).toFixed(1) + ' 亿';
-    if (n >= 1e4) return (n / 1e4).toFixed(1) + ' 万';
-    return String(n);
-  };
+  var C = { cpu: '#2dd4bf', gpu: '#a3e635', mem: '#a78bfa', net: '#f59e0b', up: '#60a5fa', temp: '#fb7a3c', ag: '#e2855f' };
   var stateNames = { waiting: '等你', busy: '在忙', idle: '空闲', running: '运行中', shell: 'Shell' };
+  var logicalHeight = 432;
 
-  // 进程名等来自对端,一律按纯文本写入。
-  function cell(text, className) {
-    var span = document.createElement('span');
-    span.textContent = text;
-    if (className) span.className = className;
-    return span;
+  // 进程名、项目名来自对端,进 innerHTML 前一律转义。
+  function esc(text) {
+    return String(text).replace(/[&<>"']/g, function (ch) { return '&#' + ch.charCodeAt(0) + ';'; });
+  }
+  function has(v) { return v !== undefined && v !== null; }
+  function round(v) { return has(v) ? String(Math.round(v)) : '—'; }
+  function gb(bytes) { return (bytes / 1073741824).toFixed(1); }
+  function rate(bytes) {
+    if (!has(bytes)) return ['—', ''];
+    if (bytes >= 1048576) return [(bytes / 1048576).toFixed(1), 'MB/s'];
+    return [String(Math.round(bytes / 1024)), 'KB/s'];
+  }
+  function count(n) {
+    if (n >= 1e8) return [(n / 1e8).toFixed(1), '亿'];
+    if (n >= 1e4) return [(n / 1e4).toFixed(1), '万'];
+    return [String(n), ''];
+  }
+  function two(n) { return (n < 10 ? '0' : '') + n; }
+
+  function card(html, cls) { return '<div class="c ' + (cls || '') + '">' + html + '</div>'; }
+  function head(title, color, right) {
+    return '<div class="h"><b style="color:' + color + '">' + title + '</b><span>' + (right || '') + '</span></div>';
   }
 
-  // 只放得下几行就画几行。
-  function list(id, rows, draw) {
-    var ul = $(id);
-    ul.textContent = '';
-    var rowHeight = 2 * parseFloat(getComputedStyle(document.documentElement).fontSize);
-    rows.slice(0, Math.floor(ul.clientHeight / rowHeight)).forEach(function (row) {
-      var li = document.createElement('li');
-      draw(li, row);
-      ul.appendChild(li);
-    });
+  var gradient = 0;
+  function area(values, color, max, grid) {
+    var w = 300, h = 90, top = max || Math.max.apply(null, values.concat([1])) * 1.15;
+    var lines = grid ? [0.25, 0.5, 0.75].map(function (f) {
+      return '<line x1="0" x2="300" y1="' + h * f + '" y2="' + h * f + '" stroke="#fff" stroke-opacity=".07" vector-effect="non-scaling-stroke"/>';
+    }).join('') : '';
+    var open = '<svg viewBox="0 0 300 90" preserveAspectRatio="none">' + lines;
+    if (values.length < 2) return open + '</svg>';
+    var d = 'M' + values.map(function (v, i) {
+      return (i * w / (values.length - 1)).toFixed(1) + ',' + (h - 2 - Math.min(v, top) / top * (h - 6)).toFixed(1);
+    }).join('L');
+    var id = 'g' + (gradient += 1);
+    return open + '<defs><linearGradient id="' + id + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + color +
+      '" stop-opacity=".38"/><stop offset="1" stop-color="' + color + '" stop-opacity="0"/></linearGradient></defs><path d="' + d +
+      'L300,90L0,90Z" fill="url(#' + id + ')"/><path d="' + d + '" fill="none" stroke="' + color +
+      '" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>';
   }
 
-  function big(id, value, unit) {
-    $(id).textContent = value;
-    if (unit) {
-      var small = document.createElement('small');
-      small.textContent = unit;
-      $(id).appendChild(small);
-    }
+  function ring(percent, color, text, unit, name, note) {
+    var r = 47, length = 2 * Math.PI * r, filled = length * Math.max(0, Math.min(percent || 0, 100)) / 100;
+    var arc = filled > 0 ? '<circle cx="52" cy="52" r="47" fill="none" stroke="' + color + '" stroke-width="10" stroke-linecap="round" stroke-dasharray="' +
+      filled + ' ' + length + '" transform="rotate(-90 52 52)" style="filter:drop-shadow(0 0 6px ' + color + '88)"/>' : '';
+    return card('<svg viewBox="0 0 104 104" width="104" height="104"><circle cx="52" cy="52" r="47" fill="none" stroke="#fff" stroke-opacity=".08" stroke-width="10"/>' + arc +
+      '<text x="50%" y="50%" dy=".35em" text-anchor="middle" fill="#eef0f4" font-size="25" font-weight="600">' + text +
+      '<tspan font-size="12" fill="#8b90a0" dx="2">' + unit + '</tspan></text></svg><b style="color:' + color + ';font-size:13px">' + name +
+      '</b><span class="mut">' + note + '</span>', 'ring');
   }
 
-  function draw(s) {
-    big('cpu', Math.round(s.cpuLoad) + '%');
-    list('cpuList', s.cpuGroups, function (li, g) {
-      if (g.isOrphan) li.className = 'orphan';
-      li.appendChild(cell(g.name));
-      li.appendChild(cell(Math.round(g.cpuPercent) + '%'));
-    });
-    if (s.memoryTotalBytes) big('mem', gb(s.memoryUsedBytes), '/ ' + gb(s.memoryTotalBytes));
-    else big('mem', '—');
-    list('memList', s.memoryGroups, function (li, g) {
-      if (g.isOrphan) li.className = 'orphan';
-      li.appendChild(cell(g.name));
-      li.appendChild(cell(gb(g.memoryBytes)));
-    });
-    if (s.todayTokens === undefined) big('tokens', '—');
-    else big('tokens', count(s.todayTokens), '今日 token');
+  function bar(fraction, color) {
+    return '<div class="bar"><i style="width:' + Math.max(0, Math.min(fraction, 1)) * 100 + '%;background:' + color + '"></i></div>';
+  }
+
+  function agentRows(s, limit) {
+    if (!s.agents.length) return '<div class="item mut">没有在运行的会话</div>';
     var seen = {};
     s.agents.forEach(function (a) { var k = a.tool + a.project; seen[k] = (seen[k] || 0) + 1; });
-    list('agentList', s.agents, function (li, a) {
+    return s.agents.slice(0, limit).map(function (a) {
       var label = a.project;
       if (seen[a.tool + a.project] > 1) {
-        label += ' · ' + (a.name || (a.ageSeconds !== undefined ? Math.round(a.ageSeconds / 60) + ' 分钟前启动' : a.tool));
+        label += ' · ' + (a.name || (has(a.ageSeconds) ? Math.round(a.ageSeconds / 60) + ' 分钟前启动' : a.tool));
       }
-      li.appendChild(cell(label));
-      if (a.contextFraction !== undefined) li.appendChild(cell(Math.round(a.contextFraction * 100) + '%', 'dim'));
-      li.appendChild(cell(stateNames[a.state] || a.state, a.state));
-    });
-    if (!s.agents.length) {
-      list('agentList', [null], function (li) { li.appendChild(cell('没有在运行的会话', 'dim')); });
+      return '<div class="item"><div class="row"><span>' + esc(label) + '</span><span class="' + (a.state === 'idle' ? 'mut' : esc(a.state)) + '">' +
+        esc(stateNames[a.state] || a.state) + '</span></div>' + bar(a.contextFraction || 0, C.ag) + '</div>';
+    }).join('');
+  }
+
+  function groupRows(groups, limit, value, text, color) {
+    var top = Math.max.apply(null, groups.map(value).concat([1]));
+    return groups.slice(0, limit).map(function (g) {
+      return '<div class="item' + (g.isOrphan ? ' orphan' : '') + '"><div class="row"><span>' + esc(g.name) + '</span><span class="mut">' +
+        text(g) + '</span></div>' + bar(value(g) / top, color) + '</div>';
+    }).join('');
+  }
+
+  function fits(used) { return Math.max(1, Math.floor((logicalHeight - used) / 34)); }
+
+  function clock(at) { var d = new Date(at); return two(d.getHours()) + ':' + two(d.getMinutes()); }
+
+  function memoryPercent(s) { return s.memoryTotalBytes ? s.memoryUsedBytes / s.memoryTotalBytes * 100 : 0; }
+
+  function home(s) {
+    var v = s.vitals, d = new Date(s.takenAt), down = rate(v.downBytesPerSecond), up = rate(v.upBytesPerSecond);
+    var uptime = has(v.uptimeSeconds) ? '已开机 ' + Math.floor(v.uptimeSeconds / 86400) + ' 天 ' + Math.floor(v.uptimeSeconds % 86400 / 3600) + ' 小时' : '';
+    var tokens = has(s.todayTokens) ? '今日 ' + count(s.todayTokens).join(' ') + ' token' : '';
+    return card('<div class="clock">' + clock(s.takenAt) + '</div><div style="font-size:17px;margin-top:8px">' + (d.getMonth() + 1) + ' 月 ' + d.getDate() +
+        ' 日 星期' + '日一二三四五六'[d.getDay()] + '</div><div class="mut" style="margin-top:6px">' + uptime + '</div>', 'span2 bare') +
+      ring(s.cpuLoad, C.cpu, round(s.cpuLoad), '%', 'CPU', has(v.totalWatts) ? '功耗 ' + v.totalWatts.toFixed(1) + ' W' : '') +
+      ring(v.gpuPercent, C.gpu, round(v.gpuPercent), '%', 'GPU', has(v.gpuWatts) ? '功耗 ' + v.gpuWatts.toFixed(1) + ' W' : '') +
+      ring(memoryPercent(s), C.mem, s.memoryTotalBytes ? gb(s.memoryUsedBytes) : '—', 'GB', '内存', s.memoryTotalBytes ? '共 ' + Math.round(s.memoryTotalBytes / 1073741824) + ' GB' : '') +
+      ring(v.cpuTemperature, C.temp, round(v.cpuTemperature), '°C', '温度', has(v.fanRPM) ? '风扇 ' + v.fanRPM + ' 转' : '') +
+      card(head('网络', C.net, '↓ <strong style="color:' + C.net + '">' + down[0] + '</strong> ' + down[1] + '　↑ <strong style="color:' + C.up + '">' + up[0] + '</strong> ' + up[1]) +
+        '<div class="grow" style="margin-top:8px">' + area(s.series.down, C.net, 0, true) + '</div>', 'span2') +
+      card(head('AGENT', C.ag, tokens) + agentRows(s, fits(282)), 'span2') +
+      card(head('占用最高', C.cpu, 'CPU') + groupRows(s.cpuGroups, fits(282), function (g) { return g.cpuPercent; },
+        function (g) { return Math.round(g.cpuPercent) + '%'; }, C.cpu), 'span2');
+  }
+
+  function curves(s) {
+    var v = s.vitals, down = rate(v.downBytesPerSecond), up = rate(v.upBytesPerSecond);
+    function chart(title, color, value, unit, note, values, max) {
+      return card(head(title, color, note) + '<div class="big">' + value + '<small>' + unit + '</small></div><div class="grow">' + area(values, color, max, true) + '</div>');
     }
+    return chart('处理器', C.cpu, round(s.cpuLoad), '%', '最近 10 分钟', s.series.cpu, 100) +
+      chart('内存', C.mem, s.memoryTotalBytes ? gb(s.memoryUsedBytes) : '—', s.memoryTotalBytes ? '/ ' + Math.round(s.memoryTotalBytes / 1073741824) + ' GB' : '', '', s.series.memory, s.memoryTotalBytes || 0) +
+      chart('网络', C.net, down[0], down[1] + ' 下行', '<span style="color:' + C.up + '">上行 ' + up.join(' ') + '</span>', s.series.down, 0) +
+      chart('温度', C.temp, round(v.cpuTemperature), '°C', has(v.fanRPM) ? '风扇 ' + v.fanRPM + ' 转' : '', s.series.temperature, 110);
+  }
+
+  function agentsPage(s) {
+    var v = s.vitals, waiting = s.agents.filter(function (a) { return a.state === 'waiting'; }).length;
+    var total = has(s.todayTokens) ? count(s.todayTokens) : ['—', ''];
+    var peak = Math.max.apply(null, s.dailyTokens.concat([1]));
+    var bars = !s.dailyTokens.length ? '<div class="mut" style="height:64px;flex:none">账本还在统计…</div>' : '<div style="display:flex;align-items:flex-end;gap:4px;height:64px;flex:none">' + s.dailyTokens.map(function (n) {
+      return '<i style="flex:1;border-radius:3px 3px 0 0;background:' + (n ? C.ag : '#ffffff14') + ';height:' + Math.max(3, n / peak * 64) + 'px"></i>';
+    }).join('') + '</div>';
+    function line(name, color, values, text, max) {
+      return '<div class="line"><b style="color:' + color + '">' + name + '</b><div class="grow">' + area(values, color, max, false) + '</div><span>' + text + '</span></div>';
+    }
+    var down = rate(v.downBytesPerSecond);
+    var who = has(v.batteryPercent) ? '电量 ' + v.batteryPercent + '%' : '';
+    return card(head('AGENT', C.ag, waiting ? '<span class="waiting">' + waiting + ' 个在等你</span>' : '') +
+        '<div style="display:flex;align-items:baseline;gap:8px;margin-top:2px"><span style="font-size:48px;font-weight:600">' + total[0] +
+        '</span><span class="mut">' + total[1] + ' token · 今天</span></div>' + bars +
+        '<div class="h" style="margin:3px 0 4px"><span>近 14 天</span><span>今天</span></div>' + agentRows(s, fits(222))) +
+      card('<div style="display:flex;justify-content:space-between;align-items:baseline"><span style="font-size:46px;font-weight:200">' + clock(s.takenAt) +
+        '</span><span class="mut">' + who + '</span></div>' +
+        line('CPU', C.cpu, s.series.cpu, round(s.cpuLoad) + '%', 100) +
+        line('内存', C.mem, s.series.memory, s.memoryTotalBytes ? gb(s.memoryUsedBytes) + 'G' : '—', s.memoryTotalBytes || 0) +
+        line('网络', C.net, s.series.down, down[0] + down[1].charAt(0), 0) +
+        line('温度', C.temp, s.series.temperature, round(v.cpuTemperature) + '°', 110) +
+        '<div class="row mut" style="border-top:1px solid #ffffff12;padding-top:8px"><span>' +
+        (has(v.diskFreeBytes) ? '磁盘剩余 ' + Math.round(v.diskFreeBytes / 1e9) + ' GB' : '') + '</span></div>');
+  }
+
+  function ranks(s) {
+    return card(head('CPU 排行', C.cpu, round(s.cpuLoad) + '%') + groupRows(s.cpuGroups, fits(90), function (g) { return g.cpuPercent; },
+        function (g) { return Math.round(g.cpuPercent) + '%'; }, C.cpu)) +
+      card(head('内存排行', C.mem, s.memoryTotalBytes ? gb(s.memoryUsedBytes) + ' GB' : '') + groupRows(s.memoryGroups, fits(90), function (g) { return g.memoryBytes; },
+        function (g) { return gb(g.memoryBytes) + ' GB'; }, C.mem));
+  }
+
+  function fit() {
+    var scale = Math.min(window.innerWidth / 936, window.innerHeight / 432);
+    var root = $('root');
+    logicalHeight = window.innerHeight / scale;
+    root.style.width = window.innerWidth / scale + 'px';
+    root.style.height = logicalHeight + 'px';
+    root.style.transform = 'scale(' + scale + ')';
   }
 
   var last = null;
 
   function update(view) {
     last = view;
+    var s = view.snapshot;
+    // 旧版 Mac 的快照没有仪表字段。
+    var old = s && !s.vitals;
     var hints = {
-      unpaired: '还没有配对。\n在 Mac 的 Pulse 设置「通用」里打开「副屏」,再点左上角扫码。',
+      unpaired: '还没有配对。\n在 Mac 的 Pulse 设置「通用」里打开「副屏」,再点左下角扫码。',
       upgrade: 'Mac 上的 Pulse 版本更新了,请升级副屏应用。'
     };
-    var hint = hints[view.status] || (view.snapshot ? '' : {
+    var hint = hints[view.status] || (old ? '请把 Mac 上的 Pulse 更新到最新版。' : s ? '' : {
       connecting: '正在连接…',
       offline: '连不上 Mac。',
       unauthorized: '配对已失效,请重新扫码。'
     }[view.status]);
     $('mac').textContent = view.status === 'unpaired' ? '点这里扫码' : view.mac + (view.macCount > 1 ? ' ⌄' : '');
     $('hint').textContent = hint || '';
-    $('hint').style.whiteSpace = 'pre-line';
     $('hint').style.display = hint ? 'flex' : 'none';
-    document.querySelector('main').style.display = hint ? 'none' : 'grid';
+    $('pages').style.display = hint ? 'none' : 'flex';
+    $('dots').style.visibility = hint ? 'hidden' : 'visible';
     var stale = view.status !== 'ok';
-    document.querySelector('main').className = stale ? 'stale' : '';
-    var time = view.snapshot ? new Date(view.snapshot.takenAt).toLocaleTimeString('zh-CN', { hour12: false }) : '';
+    $('pages').className = stale ? 'stale' : '';
+    var time = s ? new Date(s.takenAt).toLocaleTimeString('zh-CN', { hour12: false }) : '';
     var problem = { offline: '连不上', unauthorized: '配对已失效,请重新扫码', connecting: '连接中' }[view.status];
     $('state').textContent = problem ? problem + (time ? ' · 数据停在 ' + time : '') : time;
     $('state').className = stale ? 'bad' : '';
-    if (view.snapshot && !hint) draw(view.snapshot);
+    if (s && !hint) {
+      $('p0').innerHTML = home(s);
+      $('p1').innerHTML = curves(s);
+      $('p2').innerHTML = agentsPage(s);
+      $('p3').innerHTML = ranks(s);
+    }
   }
 
-  window.addEventListener('resize', function () { if (last) update(last); });
+  $('pages').addEventListener('scroll', function () {
+    var index = Math.round(this.scrollLeft / this.clientWidth);
+    Array.prototype.forEach.call($('dots').children, function (dot, i) { dot.className = i === index ? 'on' : ''; });
+  });
+  window.addEventListener('resize', function () { fit(); if (last) update(last); });
+  fit();
   return { update: update };
 })();
 </script>

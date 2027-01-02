@@ -40,6 +40,10 @@ public struct PhoneViewSnapshot: Codable, Equatable, Sendable {
     public let agents: [Agent]
     /// 今天的 token 用量(账本口径,实际值);账本还没数据时缺省。
     public let todayTokens: Int?
+    public let vitals: PhoneViewVitals
+    public let series: PhoneViewSeries.Columns
+    /// 最近 14 天每日 token,从早到晚;账本还没数据时为空。
+    public let dailyTokens: [Int]
 
     public static func make(
         takenAt: Date,
@@ -48,7 +52,10 @@ public struct PhoneViewSnapshot: Codable, Equatable, Sendable {
         groups: [ProcessGroup],
         agents: AgentSnapshot,
         todayTokens: Int?,
-        instanceID: String
+        instanceID: String,
+        vitals: PhoneViewVitals = PhoneViewVitals(),
+        series: PhoneViewSeries = PhoneViewSeries(),
+        dailyTokens: [Int] = []
     ) -> PhoneViewSnapshot {
         func rows(_ ranked: [ProcessGroup]) -> [Group] {
             ranked.prefix(rowLimit).map {
@@ -71,7 +78,10 @@ public struct PhoneViewSnapshot: Codable, Equatable, Sendable {
             cpuGroups: rows(Leaderboard.ranked(groups, by: \.cpuPercent, id: \.id)),
             memoryGroups: rows(Leaderboard.ranked(groups, by: \.memoryBytes, id: \.id)),
             agents: agentRows(agents),
-            todayTokens: todayTokens
+            todayTokens: todayTokens,
+            vitals: vitals,
+            series: series.columns,
+            dailyTokens: dailyTokens
         )
     }
 
